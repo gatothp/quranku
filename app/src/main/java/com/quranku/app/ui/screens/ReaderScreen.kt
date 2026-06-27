@@ -1,0 +1,579 @@
+package com.quranku.app.ui.screens
+
+import android.content.res.Configuration
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quranku.app.domain.model.BoundaryHint
+import com.quranku.app.domain.model.JuzInfo
+import com.quranku.app.domain.model.SuratInfo
+import com.quranku.app.ui.theme.DarkReadingMode
+import com.quranku.app.viewmodel.PageTranslationUiState
+import com.quranku.app.viewmodel.ReaderViewModel
+import com.quranku.app.viewmodel.SwipeDirection
+import com.quranku.app.viewmodel.TranslationViewModel
+import kotlinx.coroutines.launch
+
+/**
+ * Main reader screen composable.
+ *
+ * Displays the Quran page image full-bleed below a permanently visible [TopAppBar].
+ *
+ * **Orientation-specific layout rules** (Requirements 10.1, 10.2):
+ *   - *Portrait*: the whole page image is fit within the screen ([ContentScale.Fit]).
+ *   - *Landscape*: the page is scaled to full screen width ([ContentScale.FillWidth])
+ *     inside a vertical scroll container so the reader can scroll through the taller page.
+ *
+ * **Dark-mode color inversion** is applied via [DarkReadingMode.colorFilterFor] /
+ * [DarkReadingMode.pageBackgroundFor] (Requirements 11.1, 11.2, 11.3).
+ *
+ * **Swipe gestures** (≥ 20 % of viewer width) call [ReaderViewModel.onSwipe]
+ * (Requirements 2.1–2.5).
+ *
+ * **Boundary and load-error feedback** are shown as snackbars (Requirements 2.3, 2.4, 1.4).
+ *
+ * Requirements: 1.1, 1.4, 2.1, 2.2, 2.3, 2.4, 2.5, 9.6, 10.1, 10.2, 10.3, 10.4, 11.1, 11.2, 11.3
+ *
+ * @param readerViewModel           The [ReaderViewModel] driving the reader state.
+ * @param suratInfoForPage          Returns the [SuratInfo] for the first surat on [page], or null.
+ * @param juzInfoForPage            Returns the [JuzInfo] for the juz that contains [page], or null.
+ * @param loadedBitmap              The currently loaded page [ImageBitmap], or null while loading.
+ * @param isLoading                 True while the page image is being decoded.
+ * @param onBack                    Called when the leading back arrow is pressed.
+ * @param onBookmarkClick           Called when the bookmark ribbon icon is tapped.
+ * @param onTranslationClick        Called when the translation/globe icon is tapped.
+ * @param onSearchClick             Called when the search icon is tapped.
+ * @param onSuratJuzClick           Called when "Surat/Juz" overflow item is selected.
+ * @param onGoToClick               Called when "Go to" overflow item is selected.
+ * @param onAddStaticBookmarkClick  Called when "Add static bookmark" overflow item is selected.
+ * @param onSetTilawahClick         Called when "Set tilawah bookmark" overflow item is selected.
+ * @param onStatisticsClick         Called when "Statistics" overflow item is selected.
+ * @param onEditionClick            Called when "Edition selector" overflow item is selected.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderScreen(
+    readerViewModel: ReaderViewModel,
+    suratInfoForPage: (Int) -> SuratInfo?,
+    juzInfoForPage: (Int) -> JuzInfo?,
+    loadedBitmap: ImageBitmap?,
+    isLoading: Boolean,
+    showTranslation: Boolean,
+    translationViewModel: TranslationViewModel,
+    onBack: () -> Unit,
+    onBookmarkClick: () -> Unit,
+    onTranslationClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onSuratJuzClick: () -> Unit,
+    onGoToClick: () -> Unit,
+    onAddStaticBookmarkClick: () -> Unit,
+    onSetTilawahClick: () -> Unit,
+    onStatisticsClick: () -> Unit,
+    onEditionClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+) {
+    val uiState by readerViewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    // ── Overflow menu visibility ──────────────────────────────────────────────
+    var overflowMenuExpanded by remember { mutableStateOf(false) }
+
+    // ── Top bar visibility (toggles on content tap) ───────────────────────────
+    var topBarVisible by remember { mutableStateOf(true) }
+
+    // ── Viewer width tracked for swipe-threshold calculation ─────────────────
+    var viewerWidthPx by remember { mutableFloatStateOf(0f) }
+
+    // ── Accumulated horizontal drag distance for swipe detection ─────────────
+    var dragAccumulated by remember { mutableFloatStateOf(0f) }
+
+    // ── Boundary snackbar (Requirements 2.3, 2.4) ────────────────────────────
+    LaunchedEffect(uiState.boundaryHit) {
+        val hint = uiState.boundaryHit ?: return@LaunchedEffect
+        val message = when (hint) {
+            BoundaryHint.LAST_PAGE  -> "You're on the last page."
+            BoundaryHint.FIRST_PAGE -> "You're on the first page."
+        }
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+        readerViewModel.dismissBoundaryHint()
+    }
+
+    // ── Load-error snackbar with Retry (Requirements 1.4, 9.6) ───────────────
+    LaunchedEffect(uiState.loadError) {
+        val error = uiState.loadError ?: return@LaunchedEffect
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "Couldn't load page ${error.page}",
+                actionLabel = "Retry",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                readerViewModel.requestPage(uiState.currentPage)
+            }
+        }
+        readerViewModel.dismissError()
+    }
+
+    // ── Derive title and subtitle from current page ───────────────────────────
+    val page         = uiState.currentPage
+    val suratInfo    = suratInfoForPage(page)
+    val juzInfo      = juzInfoForPage(page)
+    val titleText    = suratInfo?.transliteratedName ?: "Quran"
+    val juzNumber    = juzInfo?.number ?: 0
+    val subtitleText = "Page $page, Juz' $juzNumber"
+
+    // ── Page background and color-inversion filter ────────────────────────────
+    val pageBackground = DarkReadingMode.pageBackgroundFor(uiState.darkMode)
+    val colorFilter    = DarkReadingMode.colorFilterFor(uiState.darkMode)
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = topBarVisible,
+                enter = androidx.compose.animation.slideInVertically(initialOffsetY = { -it }),
+                exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { -it }),
+            ) {
+            TopAppBar(
+                title = {
+                    // Title: surat name (titleLarge) above "Page n, Juz' m" (titleSmall)
+                    Column {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1
+                        )
+                    }
+                },
+                navigationIcon = {
+                    // Leading: back arrow
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
+                actions = {
+                    // ── Trailing icon 1: Set Dynamic_Bookmark ─────────────────
+                    IconButton(onClick = onBookmarkClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Bookmark,
+                            contentDescription = "Set reading bookmark"
+                        )
+                    }
+
+                    // ── Trailing icon 2: Translation / globe ──────────────────
+                    IconButton(onClick = onTranslationClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Language,
+                            contentDescription = "View translation"
+                        )
+                    }
+
+                    // ── Trailing icon 3: Search ───────────────────────────────
+                    IconButton(onClick = onSearchClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = "Search ayat"
+                        )
+                    }
+
+                    // ── Trailing icon 4: Dark mode toggle ─────────────────────
+                    IconButton(onClick = { readerViewModel.toggleDarkMode() }) {
+                        Icon(
+                            imageVector = if (uiState.darkMode) Icons.Outlined.LightMode
+                                          else Icons.Outlined.DarkMode,
+                            contentDescription = if (uiState.darkMode) "Disable dark mode"
+                                                 else "Enable dark mode"
+                        )
+                    }
+
+                    // ── Trailing icon 5: Overflow (⋮) menu ────────────────────
+                    Box {
+                        IconButton(onClick = { overflowMenuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More options"
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = overflowMenuExpanded,
+                            onDismissRequest = { overflowMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Surat / Juz") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onSuratJuzClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Go to") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onGoToClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add static bookmark") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onAddStaticBookmarkClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Set tilawah bookmark") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onSetTilawahClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Statistics") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onStatisticsClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Edition") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onEditionClick()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                onClick = {
+                                    overflowMenuExpanded = false
+                                    onSettingsClick()
+                                }
+                            )
+                        }
+                    }
+                },
+                // The app-bar chrome theme stays independent of the page dark-mode flag.
+                // Dark-mode only inverts the page image, not the top bar.
+                colors = TopAppBarDefaults.topAppBarColors()
+            )
+            } // AnimatedVisibility
+        }
+    ) { innerPadding ->
+
+        // ── Full-bleed page viewer ────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(pageBackground)
+                // Capture viewer width so swipe fractions can be computed correctly.
+                .onGloballyPositioned { coordinates ->
+                    viewerWidthPx = coordinates.size.width.toFloat()
+                }
+                // Combined gesture: tap toggles top bar, horizontal drag handles page swipe
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var isTap = true
+                        dragAccumulated = 0f
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.all { it.changedToUp() }) {
+                                // All pointers released — evaluate as tap or swipe
+                                if (isTap) {
+                                    topBarVisible = !topBarVisible
+                                } else {
+                                    // Process swipe
+                                    val fractionSwiped =
+                                        if (viewerWidthPx > 0f) {
+                                            kotlin.math.abs(dragAccumulated) / viewerWidthPx
+                                        } else 0f
+                                    val direction = if (dragAccumulated > 0f) {
+                                        SwipeDirection.NEXT
+                                    } else {
+                                        SwipeDirection.PREVIOUS
+                                    }
+                                    readerViewModel.onSwipe(direction, fractionSwiped)
+                                }
+                                break
+                            }
+                            // Track horizontal movement
+                            val change = event.changes.firstOrNull() ?: continue
+                            val dx = change.position.x - change.previousPosition.x
+                            dragAccumulated += dx
+                            // If moved more than touch slop, it's a drag not a tap
+                            if (kotlin.math.abs(dragAccumulated) > viewConfiguration.touchSlop) {
+                                isTap = false
+                            }
+                            change.consume()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (showTranslation) {
+                // ── Inline translation view (replaces page image) ─────────────
+                InlinePageTranslation(
+                    translationViewModel = translationViewModel,
+                    isDarkMode = uiState.darkMode,
+                )
+            } else {
+                when {
+                    // ── Page image loaded ─────────────────────────────────────────
+                    loadedBitmap != null -> {
+                        val pageDesc = buildPageContentDescription(page, suratInfo)
+
+                        if (isLandscape) {
+                            // Landscape: full screen width, vertically scrollable (Requirement 10.2)
+                            val scrollState = rememberScrollState()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(scrollState)
+                            ) {
+                                Image(
+                                    painter = BitmapPainter(loadedBitmap),
+                                    contentDescription = pageDesc,
+                                    contentScale = ContentScale.FillWidth,
+                                    colorFilter = colorFilter,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            // Portrait: whole page fits within the screen (Requirement 10.1)
+                            Image(
+                                painter = BitmapPainter(loadedBitmap),
+                                contentDescription = pageDesc,
+                                contentScale = ContentScale.Fit,
+                                colorFilter = colorFilter,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    // ── Loading in progress ───────────────────────────────────────
+                    isLoading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.semantics {
+                                contentDescription = "Loading page $page"
+                            }
+                        )
+                    }
+
+                    // ── No bitmap and not loading (initial state before first load) ─
+                    else -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.semantics {
+                                contentDescription = "Loading page $page"
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Private helpers ───────────────────────────────────────────────────────────
+
+/**
+ * Builds an accessibility content description for the page image.
+ *
+ * Design spec: "The page image carries a description identifying the current page and surat
+ * (e.g., 'Quran page 3, Surat Al-Baqarah') rather than being silent."
+ */
+private fun buildPageContentDescription(page: Int, suratInfo: SuratInfo?): String =
+    if (suratInfo != null) {
+        "Quran page $page, Surat ${suratInfo.transliteratedName}"
+    } else {
+        "Quran page $page"
+    }
+
+// ── Inline page translation ───────────────────────────────────────────────────
+
+/**
+ * Renders the per-page translation list inline, replacing the page image content area.
+ * Tapping the translation/globe icon toggles between this view and the mushaf page.
+ */
+@Composable
+private fun InlinePageTranslation(
+    translationViewModel: TranslationViewModel,
+    isDarkMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by translationViewModel.pageTranslationState.collectAsStateWithLifecycle()
+
+    // Text colors adapt to reading dark mode
+    val headerColor = if (isDarkMode) Color.White else MaterialTheme.colorScheme.primary
+    val bodyColor = if (isDarkMode) Color.White else MaterialTheme.colorScheme.onSurface
+    val secondaryColor = if (isDarkMode) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val dividerColor = if (isDarkMode) Color.White.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant
+
+    when (uiState) {
+        is PageTranslationUiState.Loading -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier.fillMaxSize(),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = "Loading page translations" },
+                )
+            }
+        }
+
+        is PageTranslationUiState.Success -> {
+            val items = (uiState as PageTranslationUiState.Success).items
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                items(
+                    items = items,
+                    key = { "${it.surat}:${it.ayat}" },
+                ) { item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        // Header: "ArabicSuratName ayat"
+                        Text(
+                            text = "${item.arabicSuratName} ${item.ayat}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = headerColor,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+
+                        // Translation text or unavailable
+                        if (item.translationText != null) {
+                            Text(
+                                text = item.translationText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = bodyColor,
+                            )
+                        } else {
+                            Text(
+                                text = "Translation unavailable for this ayat.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = secondaryColor,
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = dividerColor,
+                    )
+                }
+            }
+        }
+
+        is PageTranslationUiState.Empty -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier.fillMaxSize(),
+            ) {
+                Text(
+                    text = "No ayats found for this page.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = secondaryColor,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        is PageTranslationUiState.Error -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier.fillMaxSize(),
+            ) {
+                Text(
+                    text = (uiState as PageTranslationUiState.Error).message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isDarkMode) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}

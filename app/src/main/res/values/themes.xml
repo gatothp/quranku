@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The app theme is intentionally minimal here: the Compose MaterialTheme
+        (QurankulTheme) owns all visual styling. This XML theme exists only so that
+        the Activity can launch before the Compose content is drawn — it sets a
+        transparent/windowBackground so there is no flash.
+    -->
+    <style name="Theme.Quranku" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

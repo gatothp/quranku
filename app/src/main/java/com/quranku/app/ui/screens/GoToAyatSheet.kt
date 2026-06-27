@@ -1,0 +1,254 @@
+package com.quranku.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+
+/**
+ * A [ModalBottomSheet] providing a unified "Go to" navigation with synced Page / Surat / Ayat
+ * fields and a single Go button.
+ *
+ * Field sync behavior:
+ * - Entering a page number auto-fills surat and ayat (first ayat on that page).
+ * - Entering surat + ayat auto-fills the page number.
+ * - Validates ayat does not exceed the maximum for the given surat.
+ *
+ * @param pageForAyat       Resolves (surat, ayat) → page number, or null if invalid.
+ * @param firstAyatOnPage   Resolves page → Triple(surat, ayat, page) for the first ayat on that page, or null.
+ * @param maxAyatForSurat   Returns the max ayat number for a surat (1..114), or 0 if invalid.
+ * @param onGoToPage        Called with the resolved page number when Go is tapped.
+ * @param onDismissRequest  Called when the sheet should close.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GoToAyatSheet(
+    pageForAyat: (surat: Int, ayat: Int) -> Int?,
+    firstAyatOnPage: (page: Int) -> Triple<Int, Int, Int>?,
+    maxAyatForSurat: (surat: Int) -> Int,
+    onGoToPage: (page: Int) -> Unit,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+) {
+    val focusManager = LocalFocusManager.current
+
+    var pageInput  by rememberSaveable { mutableStateOf("") }
+    var suratInput by rememberSaveable { mutableStateOf("") }
+    var ayatInput  by rememberSaveable { mutableStateOf("") }
+    var errorMsg   by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Track which field group the user is editing to avoid circular updates
+    var editSource by remember { mutableStateOf("") } // "page" or "ayat"
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState       = sheetState,
+        modifier         = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 16.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // ── Title ─────────────────────────────────────────────────────
+            Text(
+                text  = "Go to",
+                style = MaterialTheme.typography.titleLarge,
+            )
+
+            // ── Page field ────────────────────────────────────────────────
+            OutlinedTextField(
+                value             = pageInput,
+                onValueChange     = { raw ->
+                    val filtered = raw.filter { it.isDigit() }
+                    pageInput = filtered
+                    errorMsg = null
+                    editSource = "page"
+                    // Sync: page → surat + ayat
+                    val page = filtered.toIntOrNull()
+                    if (page != null && page in 1..604) {
+                        val result = firstAyatOnPage(page)
+                        if (result != null) {
+                            suratInput = result.first.toString()
+                            ayatInput = result.second.toString()
+                        }
+                    }
+                },
+                label             = { Text("Page") },
+                placeholder       = { Text("1–604") },
+                isError           = errorMsg != null && editSource == "page",
+                keyboardOptions   = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction    = ImeAction.Next,
+                ),
+                singleLine        = true,
+                modifier          = Modifier.fillMaxWidth(),
+            )
+
+            // ── Surat + Ayat fields side-by-side ─────────────────────────
+            Row(
+                modifier            = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment   = Alignment.Top,
+            ) {
+                OutlinedTextField(
+                    value             = suratInput,
+                    onValueChange     = { raw ->
+                        val filtered = raw.filter { it.isDigit() }
+                        suratInput = filtered
+                        errorMsg = null
+                        editSource = "ayat"
+                        // Sync: surat + ayat → page
+                        val surat = filtered.toIntOrNull()
+                        val ayat = ayatInput.toIntOrNull()
+                        if (surat != null && ayat != null) {
+                            val page = pageForAyat(surat, ayat)
+                            if (page != null) {
+                                pageInput = page.toString()
+                            }
+                        }
+                    },
+                    label             = { Text("Surat") },
+                    placeholder       = { Text("1–114") },
+                    isError           = errorMsg != null && editSource == "ayat",
+                    keyboardOptions   = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction    = ImeAction.Next,
+                    ),
+                    singleLine        = true,
+                    modifier          = Modifier.weight(1f),
+                )
+
+                OutlinedTextField(
+                    value             = ayatInput,
+                    onValueChange     = { raw ->
+                        val filtered = raw.filter { it.isDigit() }
+                        ayatInput = filtered
+                        errorMsg = null
+                        editSource = "ayat"
+                        // Sync: surat + ayat → page
+                        val surat = suratInput.toIntOrNull()
+                        val ayat = filtered.toIntOrNull()
+                        if (surat != null && ayat != null) {
+                            val page = pageForAyat(surat, ayat)
+                            if (page != null) {
+                                pageInput = page.toString()
+                            }
+                        }
+                    },
+                    label             = { Text("Ayat") },
+                    placeholder       = { Text("≥ 1") },
+                    isError           = errorMsg != null && editSource == "ayat",
+                    keyboardOptions   = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction    = ImeAction.Done,
+                    ),
+                    keyboardActions   = KeyboardActions(onDone = {
+                        focusManager.clearFocus()
+                        val surat = suratInput.toIntOrNull()
+                        val ayat = ayatInput.toIntOrNull()
+                        if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
+                            val max = maxAyatForSurat(surat)
+                            if (ayat > max) {
+                                errorMsg = "Surat $surat only has $max ayat."
+                            } else {
+                                val page = pageInput.toIntOrNull()
+                                if (page != null && page in 1..604) {
+                                    onGoToPage(page)
+                                } else {
+                                    errorMsg = "Could not resolve page for surat $surat ayat $ayat."
+                                }
+                            }
+                        } else {
+                            val page = pageInput.toIntOrNull()
+                            if (page != null && page in 1..604) {
+                                onGoToPage(page)
+                            } else {
+                                errorMsg = "Enter valid page (1–604), or surat (1–114) and ayat."
+                            }
+                        }
+                    }),
+                    singleLine        = true,
+                    modifier          = Modifier.weight(1f),
+                )
+            }
+
+            // ── Error message ─────────────────────────────────────────────
+            if (errorMsg != null) {
+                Text(
+                    text  = errorMsg!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            // ── Action buttons ────────────────────────────────────────────
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment     = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismissRequest) {
+                    Text("Cancel")
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Button(onClick = {
+                    focusManager.clearFocus()
+                    val surat = suratInput.toIntOrNull()
+                    val ayat = ayatInput.toIntOrNull()
+                    // Validate ayat doesn't exceed max for this surat
+                    if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
+                        val max = maxAyatForSurat(surat)
+                        if (ayat > max) {
+                            errorMsg = "Surat $surat only has $max ayat."
+                            return@Button
+                        }
+                    }
+                    val page = pageInput.toIntOrNull()
+                    if (page != null && page in 1..604) {
+                        onGoToPage(page)
+                    } else {
+                        errorMsg = "Enter valid page (1–604), or surat (1–114) and ayat."
+                    }
+                }) {
+                    Text("Go")
+                }
+            }
+        }
+    }
+}

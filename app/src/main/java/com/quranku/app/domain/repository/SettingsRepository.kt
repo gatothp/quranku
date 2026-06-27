@@ -1,0 +1,46 @@
+package com.quranku.app.domain.repository
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Persists and exposes scalar reader settings via DataStore (Preferences).
+ *
+ * All three settings are backed by Jetpack DataStore Preferences and survive
+ * application restarts (Requirements 1.5, 9.2, 9.5, 11.4).
+ *
+ * Default values:
+ * - [lastPage]       → 1        (first launch shows page 1, Requirement 1.1)
+ * - [darkMode]       → false    (dark mode off by default, Requirement 11.1)
+ * - [activeEdition]  → "madinah" (Madinah edition on first install, Requirement 9.2)
+ */
+interface SettingsRepository {
+    /** The last-viewed page number (1..604). Defaults to 1 on first launch. */
+    val lastPage: Flow<Int>
+
+    /** Whether dark (color-inverted) reading mode is currently enabled. Defaults to false. */
+    val darkMode: Flow<Boolean>
+
+    /** The active Mushaf edition identifier (e.g. "madinah"). Defaults to "madinah". */
+    val activeEdition: Flow<String>
+
+    /** Whether screen orientation is locked (prevents auto-rotation). Defaults to false. */
+    val lockOrientation: Flow<Boolean>
+
+    /** Whether landscape orientation is forced (only when lockOrientation is true). Defaults to false. */
+    val landscapeOrientation: Flow<Boolean>
+
+    /** Persists [page] as the last-viewed page. [page] must be in 1..604. */
+    suspend fun setLastPage(page: Int)
+
+    /** Persists the dark-mode [enabled] flag. */
+    suspend fun setDarkMode(enabled: Boolean)
+
+    /** Persists [edition] as the active Mushaf edition identifier. */
+    suspend fun setActiveEdition(edition: String)
+
+    /** Persists the lock-orientation [enabled] flag. */
+    suspend fun setLockOrientation(enabled: Boolean)
+
+    /** Persists the landscape-orientation [enabled] flag. */
+    suspend fun setLandscapeOrientation(enabled: Boolean)
+}
