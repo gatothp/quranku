@@ -15,17 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.quranku.app.ui.screens.BookmarkActions
 import com.quranku.app.ui.screens.BookmarkAddRenameSheet
 import com.quranku.app.ui.screens.BookmarkSheetAction
-import com.quranku.app.ui.screens.BookmarksListScreen
 import com.quranku.app.ui.screens.EditionSelectorSheet
 import com.quranku.app.ui.screens.GoToAyatSheet
+import com.quranku.app.ui.screens.HomeScreen
 import com.quranku.app.ui.screens.ReaderScreen
 import com.quranku.app.ui.screens.SearchScreen
 import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
-import com.quranku.app.ui.screens.StatisticsSheet
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.NavigationViewModel
@@ -50,10 +48,10 @@ import kotlinx.coroutines.withContext
  *   surfaces that replace the Reader temporarily.
  */
 private enum class Screen {
+    HOME,
     READER,
     SURAT_JUZ,
     SEARCH,
-    BOOKMARKS_LIST,
 }
 
 /**
@@ -126,12 +124,11 @@ fun QurankulApp() {
     }
 
     // ── Navigation state ──────────────────────────────────────────────────────
-    var currentScreen by rememberSaveable { mutableStateOf(Screen.READER) }
+    var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
 
     // ── Overlay visibility flags ──────────────────────────────────────────────
     var showTranslationSheet  by remember { mutableStateOf(false) }
     var showGoToSheet         by remember { mutableStateOf(false) }
-    var showStatisticsSheet   by remember { mutableStateOf(false) }
     var showEditionSheet      by remember { mutableStateOf(false) }
     var showSingleAyatSheet   by remember { mutableStateOf(false) }
     var showSettingsSheet     by remember { mutableStateOf(false) }
@@ -242,6 +239,18 @@ fun QurankulApp() {
 
     // ── Screen rendering ──────────────────────────────────────────────────────
     when (currentScreen) {
+        Screen.HOME -> {
+            HomeScreen(
+                statisticsViewModel = statisticsVm,
+                bookmarkViewModel   = bookmarkVm,
+                lastPage            = readerState.currentPage,
+                onContinueReading   = { currentScreen = Screen.READER },
+                onBookmarkTap       = { entry ->
+                    bookmarkVm.navigateToBookmark(entry)
+                },
+            )
+        }
+
         Screen.READER -> {
             ReaderScreen(
                 readerViewModel        = readerVm,
@@ -251,7 +260,7 @@ fun QurankulApp() {
                 isLoading              = isPageLoading,
                 showTranslation        = showTranslationSheet,
                 translationViewModel   = translationVm,
-                onBack                 = { /* single-screen app: no-op or minimise */ },
+                onBack                 = { currentScreen = Screen.HOME },
                 onBookmarkClick        = {
                     showBookmarkAddSheet = BookmarkSheetAction.SetDynamic(readerState.currentPage)
                 },
@@ -272,7 +281,6 @@ fun QurankulApp() {
                 onSetTilawahClick      = {
                     showBookmarkAddSheet = BookmarkSheetAction.SetTilawah(readerState.currentPage)
                 },
-                onStatisticsClick      = { showStatisticsSheet = true },
                 onEditionClick         = { showEditionSheet = true },
                 onSettingsClick        = { showSettingsSheet = true },
             )
@@ -290,33 +298,11 @@ fun QurankulApp() {
             SearchScreen(
                 searchViewModel = searchVm,
                 onResultSelected = { surat, ayat, _ ->
-                    // Requirement 6.6: selecting a result opens the translation view
                     translationVm.loadSingleAyat(surat, ayat)
                     showSingleAyatSheet = true
                 },
                 onNavigateUp = { currentScreen = Screen.READER },
                 modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        Screen.BOOKMARKS_LIST -> {
-            BookmarksListScreen(
-                uiState         = bookmarkUiState,
-                onNavigate      = { entry ->
-                    bookmarkVm.navigateToBookmark(entry)
-                    // Navigation is consumed by the LaunchedEffect above
-                },
-                onAddStatic     = {
-                    showBookmarkAddSheet = BookmarkSheetAction.AddStatic(readerState.currentPage)
-                },
-                onRename        = { entry ->
-                    showBookmarkAddSheet = BookmarkSheetAction.Rename(entry)
-                },
-                onDeleteStatic  = { id -> bookmarkVm.deleteStaticBookmark(id) },
-                onDeleteDynamic = { bookmarkVm.deleteDynamicBookmark() },
-                onDeleteTilawah = { bookmarkVm.deleteTilawahBookmark() },
-                onDismiss       = { currentScreen = Screen.READER },
-                onLimitShown    = { bookmarkVm.clearLimitReached() }
             )
         }
     }
@@ -360,14 +346,6 @@ fun QurankulApp() {
             onDismissRequest = {
                 showGoToSheet = false
             }
-        )
-    }
-
-    // Statistics sheet (Requirement 12.1)
-    if (showStatisticsSheet) {
-        StatisticsSheet(
-            viewModel          = statisticsVm,
-            onDismissRequest   = { showStatisticsSheet = false }
         )
     }
 

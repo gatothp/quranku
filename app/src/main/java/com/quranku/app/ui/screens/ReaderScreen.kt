@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.DarkMode
@@ -109,7 +109,6 @@ import kotlinx.coroutines.launch
  * @param onGoToClick               Called when "Go to" overflow item is selected.
  * @param onAddStaticBookmarkClick  Called when "Add static bookmark" overflow item is selected.
  * @param onSetTilawahClick         Called when "Set tilawah bookmark" overflow item is selected.
- * @param onStatisticsClick         Called when "Statistics" overflow item is selected.
  * @param onEditionClick            Called when "Edition selector" overflow item is selected.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,7 +129,6 @@ fun ReaderScreen(
     onGoToClick: () -> Unit,
     onAddStaticBookmarkClick: () -> Unit,
     onSetTilawahClick: () -> Unit,
-    onStatisticsClick: () -> Unit,
     onEditionClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -221,11 +219,11 @@ fun ReaderScreen(
                     }
                 },
                 navigationIcon = {
-                    // Leading: back arrow
+                    // Leading: home icon
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            imageVector = Icons.Default.Home,
+                            contentDescription = "Home"
                         )
                     }
                 },
@@ -303,13 +301,6 @@ fun ReaderScreen(
                                 onClick = {
                                     overflowMenuExpanded = false
                                     onSetTilawahClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Statistics") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onStatisticsClick()
                                 }
                             )
                             DropdownMenuItem(
