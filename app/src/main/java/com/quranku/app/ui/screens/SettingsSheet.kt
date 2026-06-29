@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -20,23 +22,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * A [ModalBottomSheet] displaying app settings with checkbox options.
+ * A [ModalBottomSheet] displaying app settings.
  *
- * Current settings:
- * - Lock screen orientation: prevents auto-rotation.
- * - Landscape orientation: forces landscape mode (only meaningful when lock is enabled).
- *
- * @param lockOrientation       Current state of the lock orientation setting.
- * @param landscapeOrientation  Current state of the landscape orientation setting.
- * @param onLockOrientationChanged  Called when lock orientation checkbox is toggled.
- * @param onLandscapeOrientationChanged Called when landscape orientation checkbox is toggled.
- * @param onDismissRequest      Called when the sheet should close.
+ * Settings:
+ * - Translation: choose between Indonesian (Kemenag) and English (Yusuf Ali)
+ * - Lock screen orientation: prevents auto-rotation
+ * - Landscape orientation: forces landscape mode (only when lock is enabled)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
+    translationLanguage: String,
     lockOrientation: Boolean,
     landscapeOrientation: Boolean,
+    onTranslationLanguageChanged: (String) -> Unit,
     onLockOrientationChanged: (Boolean) -> Unit,
     onLandscapeOrientationChanged: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
@@ -54,7 +53,7 @@ fun SettingsSheet(
                 .padding(horizontal = 24.dp)
                 .padding(top = 8.dp, bottom = 24.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Title
             Text(
@@ -63,12 +62,68 @@ fun SettingsSheet(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
 
+            // ── Translation section ───────────────────────────────────────
+            Text(
+                text = "Translation",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+
+            // Indonesian (Kemenag)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onTranslationLanguageChanged("id") }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = translationLanguage == "id",
+                    onClick = { onTranslationLanguageChanged("id") },
+                )
+                Text(
+                    text = "Indonesian (Kemenag)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
+            // English (Yusuf Ali)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onTranslationLanguageChanged("en") }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = translationLanguage == "en",
+                    onClick = { onTranslationLanguageChanged("en") },
+                )
+                Text(
+                    text = "English (Yusuf Ali)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            // ── Orientation section ───────────────────────────────────────
+            Text(
+                text = "Display",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+
             // Lock screen orientation
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onLockOrientationChanged(!lockOrientation) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(
@@ -89,7 +144,7 @@ fun SettingsSheet(
                     .clickable(enabled = lockOrientation) {
                         onLandscapeOrientationChanged(!landscapeOrientation)
                     }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(

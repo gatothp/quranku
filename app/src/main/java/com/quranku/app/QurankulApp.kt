@@ -1,5 +1,6 @@
 package com.quranku.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -106,12 +107,14 @@ fun QurankulApp() {
     val readerState      by readerVm.uiState.collectAsState()
     val bookmarkUiState  by bookmarkVm.uiState.collectAsState()
     val navigationState  by navigationVm.uiState.collectAsState()
+    val surahNames       by navigationVm.surahNames.collectAsState()
     val bookmarkNavPage  by bookmarkVm.navigateToPage.collectAsState()
     val translationNavPage by translationVm.openPage.collectAsState()
 
     // ── Orientation settings ──────────────────────────────────────────────────
     val lockOrientation by app.settingsRepository.lockOrientation.collectAsState(initial = false)
     val landscapeOrientation by app.settingsRepository.landscapeOrientation.collectAsState(initial = false)
+    val translationLanguage by app.settingsRepository.translationLanguage.collectAsState(initial = "id")
 
     // Apply orientation lock
     val activity = context as? android.app.Activity
@@ -122,6 +125,9 @@ fun QurankulApp() {
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
+
+    // Apply translation language to repository (synchronous — always up to date before any load)
+    (app.translationRepository as? com.quranku.app.data.TranslationRepositoryImpl)?.language = translationLanguage
 
     // ── Navigation state ──────────────────────────────────────────────────────
     var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -182,7 +188,8 @@ fun QurankulApp() {
     }
 
     // ── Reload translation when page changes while in translation mode ────────
-    LaunchedEffect(readerState.currentPage, showTranslationSheet) {
+    // ── Reload translation when page or language changes while in translation mode ────────
+    LaunchedEffect(readerState.currentPage, showTranslationSheet, translationLanguage) {
         if (showTranslationSheet) {
             translationVm.loadPageTranslation(readerState.currentPage)
         }
@@ -252,15 +259,16 @@ fun QurankulApp() {
         }
 
         Screen.READER -> {
+            BackHandler { currentScreen = Screen.HOME }
             ReaderScreen(
                 readerViewModel        = readerVm,
                 suratInfoForPage       = suratInfoForPage,
                 juzInfoForPage         = juzInfoForPage,
+                surahNames             = surahNames,
                 loadedBitmap           = loadedBitmap,
                 isLoading              = isPageLoading,
                 showTranslation        = showTranslationSheet,
                 translationViewModel   = translationVm,
-                onBack                 = { currentScreen = Screen.HOME },
                 onBookmarkClick        = {
                     showBookmarkAddSheet = BookmarkSheetAction.SetDynamic(readerState.currentPage)
                 },
@@ -287,6 +295,7 @@ fun QurankulApp() {
         }
 
         Screen.SURAT_JUZ -> {
+            BackHandler { currentScreen = Screen.HOME }
             SuratJuzScreen(
                 navigationViewModel = navigationVm,
                 onNavigated         = { currentScreen = Screen.READER },
@@ -365,8 +374,12 @@ fun QurankulApp() {
     // Settings sheet
     if (showSettingsSheet) {
         SettingsSheet(
+            translationLanguage = translationLanguage,
             lockOrientation = lockOrientation,
             landscapeOrientation = landscapeOrientation,
+            onTranslationLanguageChanged = { lang ->
+                scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
+            },
             onLockOrientationChanged = { enabled ->
                 scope.launch { app.settingsRepository.setLockOrientation(enabled) }
             },

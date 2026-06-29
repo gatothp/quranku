@@ -21,26 +21,9 @@ tasks.register("copyMushaAssets") {
     }
 }
 
-// ── Custom task to copy Translation (terjemahan) assets ────────────────────────
-tasks.register("copyTerjemahanAssets") {
-    doLast {
-        val srcDir = File("${projectDir}/../files/terjemahan")
-        val destDir = File("${projectDir}/src/main/assets/terjemahan")
-        if (srcDir.exists()) {
-            println("Copying Terjemahan assets from $srcDir to $destDir")
-            destDir.parentFile?.mkdirs()
-            srcDir.copyRecursively(destDir, overwrite = true)
-            println("Terjemahan assets copied successfully")
-        } else {
-            println("WARNING: Terjemahan source directory not found: $srcDir")
-        }
-    }
-}
-
 tasks.whenTaskAdded {
     if (name == "preBuild") {
         dependsOn("copyMushaAssets")
-        dependsOn("copyTerjemahanAssets")
     }
 }
 

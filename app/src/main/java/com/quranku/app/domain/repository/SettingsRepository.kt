@@ -29,6 +29,9 @@ interface SettingsRepository {
     /** Whether landscape orientation is forced (only when lockOrientation is true). Defaults to false. */
     val landscapeOrientation: Flow<Boolean>
 
+    /** The active translation language code (e.g. "id", "en"). Defaults to "id". */
+    val translationLanguage: Flow<String>
+
     /** Persists [page] as the last-viewed page. [page] must be in 1..604. */
     suspend fun setLastPage(page: Int)
 
@@ -43,4 +46,7 @@ interface SettingsRepository {
 
     /** Persists the landscape-orientation [enabled] flag. */
     suspend fun setLandscapeOrientation(enabled: Boolean)
+
+    /** Persists [language] as the active translation language code. */
+    suspend fun setTranslationLanguage(language: String)
 }

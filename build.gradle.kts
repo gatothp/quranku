@@ -8,6 +8,8 @@ buildscript {
         classpath("org.apache.poi:poi-ooxml:5.3.0")
         // SLF4J simple backend to silence POI's logging noise during the build
         classpath("org.slf4j:slf4j-simple:2.0.13")
+        // SQLite JDBC for generating the translations database at build time
+        classpath("org.xerial:sqlite-jdbc:3.46.0.0")
     }
 }
 
@@ -223,5 +225,213 @@ val generateQuranIndex by tasks.registering(GenerateQuranIndexTask::class) {
 subprojects {
     afterEvaluate {
         tasks.findByName("preBuild")?.dependsOn(generateQuranIndex)
+        // Note: translations.db is generated manually via scripts/generate_translations_db.py
+        // Do NOT auto-run generateTranslationDb here — it doesn't include all languages.
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Build-time task: files/terjemahan + quran.xlsx → translations.db
+//
+// Reads:
+//   files/quran.xlsx          Sheet "ayah": columns [surat number | Indonesian name | ...]
+//   files/terjemahan/kemenag/ Per-ayat .txt files and name.txt
+//
+// Writes:
+//   app/src/main/assets/translations.db
+//
+// Schema:
+//   translations(surat INTEGER, ayat INTEGER, language TEXT, text TEXT, PRIMARY KEY(surat, ayat, language))
+//   surah_names(surat INTEGER, language TEXT, name TEXT, PRIMARY KEY(surat, language))
+// ─────────────────────────────────────────────────────────────────────────────
+abstract class GenerateTranslationDbTask : DefaultTask() {
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val xlsxInput: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val terjemahanDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val dbOutput: RegularFileProperty
+
+    @TaskAction
+    fun generate() {
+        val xlsxWorkbookClass = Class.forName("org.apache.poi.xssf.usermodel.XSSFWorkbook")
+        val cellTypeClass     = Class.forName("org.apache.poi.ss.usermodel.CellType")
+        val numericCellType   = cellTypeClass.getField("NUMERIC").get(null)
+        val stringCellType    = cellTypeClass.getField("STRING").get(null)
+
+        val xlsx = xlsxInput.get().asFile
+        val terjemahan = terjemahanDir.get().asFile
+        val dbFile = dbOutput.get().asFile
+
+        logger.lifecycle("Generating ${dbFile.name} …")
+
+        // Delete existing DB to start fresh
+        if (dbFile.exists()) dbFile.delete()
+        dbFile.parentFile.mkdirs()
+
+        // ── Read Indonesian surah names from quran.xlsx "ayah" sheet ──────────
+        // Expected columns: col 0 = surat number, col 1 = Indonesian surah name
+        val surahNames = mutableMapOf<Int, String>() // surat number → Indonesian name
+
+        xlsx.inputStream().use { stream ->
+            val workbook = xlsxWorkbookClass.getConstructor(java.io.InputStream::class.java)
+                .newInstance(stream)
+
+            fun getSheet(name: String): Any? =
+                workbook.javaClass.getMethod("getSheet", String::class.java).invoke(workbook, name)
+
+            fun getRow(sheet: Any, rowIdx: Int): Any? =
+                sheet.javaClass.getMethod("getRow", Int::class.java).invoke(sheet, rowIdx)
+
+            fun lastRowNum(sheet: Any): Int =
+                sheet.javaClass.getMethod("getLastRowNum").invoke(sheet) as Int
+
+            fun getCell(row: Any, colIdx: Int): Any? =
+                row.javaClass.getMethod("getCell", Int::class.java).invoke(row, colIdx)
+
+            fun getCellType(cell: Any): Any =
+                cell.javaClass.getMethod("getCellType").invoke(cell)
+
+            fun getStringValue(cell: Any): String =
+                cell.javaClass.getMethod("getStringCellValue").invoke(cell) as String
+
+            fun getNumericValue(cell: Any): Double =
+                cell.javaClass.getMethod("getNumericCellValue").invoke(cell) as Double
+
+            val ayahSheet = getSheet("Ayah")
+            if (ayahSheet != null) {
+                val lastRow = lastRowNum(ayahSheet)
+                // Skip header row (row 0)
+                for (rowIdx in 1..lastRow) {
+                    val row = getRow(ayahSheet, rowIdx) ?: continue
+                    val suratCell = getCell(row, 0) ?: continue
+                    val nameCell = getCell(row, 1) ?: continue
+
+                    val surat = when (getCellType(suratCell)) {
+                        numericCellType -> getNumericValue(suratCell).toInt()
+                        stringCellType -> getStringValue(suratCell).trim().toIntOrNull()
+                        else -> null
+                    } ?: continue
+
+                    val name = when (getCellType(nameCell)) {
+                        stringCellType -> getStringValue(nameCell).trim()
+                        else -> null
+                    } ?: continue
+
+                    if (name.isNotEmpty() && surat in 1..114) {
+                        surahNames[surat] = name
+                    }
+                }
+                logger.lifecycle("  Read ${surahNames.size} surah names from 'ayah' sheet")
+            } else {
+                logger.warn("  WARNING: 'Ayah' sheet not found in quran.xlsx, falling back to name.txt files")
+            }
+
+            workbook.javaClass.getMethod("close").invoke(workbook)
+        }
+
+        // Fallback: fill missing names from name.txt files
+        for (surat in 1..114) {
+            if (!surahNames.containsKey(surat)) {
+                val nameFile = File(terjemahan, "kemenag/$surat/name.txt")
+                if (nameFile.exists()) {
+                    surahNames[surat] = nameFile.readText().trim()
+                }
+            }
+        }
+
+        // ── Create SQLite database ───────────────────────────────────────────
+        val connClass = Class.forName("org.sqlite.JDBC")
+        val url = "jdbc:sqlite:${dbFile.absolutePath}"
+        java.sql.DriverManager.getConnection(url).use { conn ->
+            conn.autoCommit = false
+
+            // Create tables
+            conn.createStatement().use { stmt ->
+                stmt.executeUpdate("""
+                    CREATE TABLE surah_names (
+                        surat INTEGER NOT NULL,
+                        language TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        PRIMARY KEY (surat, language)
+                    )
+                """.trimIndent())
+
+                stmt.executeUpdate("""
+                    CREATE TABLE translations (
+                        surat INTEGER NOT NULL,
+                        ayat INTEGER NOT NULL,
+                        language TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        PRIMARY KEY (surat, ayat, language)
+                    )
+                """.trimIndent())
+
+                // Index for fast page-level queries
+                stmt.executeUpdate("""
+                    CREATE INDEX idx_translations_surat_ayat ON translations(surat, ayat)
+                """.trimIndent())
+            }
+
+            // ── Insert surah_names ───────────────────────────────────────────
+            conn.prepareStatement("INSERT INTO surah_names (surat, language, name) VALUES (?, ?, ?)").use { ps ->
+                for ((surat, name) in surahNames.toSortedMap()) {
+                    ps.setInt(1, surat)
+                    ps.setString(2, "id")
+                    ps.setString(3, name)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
+            }
+            logger.lifecycle("  Inserted ${surahNames.size} surah names")
+
+            // ── Insert translations from text files ──────────────────────────
+            var translationCount = 0
+            conn.prepareStatement("INSERT INTO translations (surat, ayat, language, text) VALUES (?, ?, ?, ?)").use { ps ->
+                for (surat in 1..114) {
+                    val suratDir = File(terjemahan, "kemenag/$surat")
+                    if (!suratDir.isDirectory) continue
+
+                    val txtFiles = suratDir.listFiles { f -> f.extension == "txt" && f.name != "name.txt" } ?: continue
+                    for (txtFile in txtFiles) {
+                        val ayat = txtFile.nameWithoutExtension.toIntOrNull() ?: continue
+                        val text = txtFile.readText().trim()
+                        if (text.isEmpty()) continue
+
+                        ps.setInt(1, surat)
+                        ps.setInt(2, ayat)
+                        ps.setString(3, "id")
+                        ps.setString(4, text)
+                        ps.addBatch()
+                        translationCount++
+
+                        // Batch execute every 500 rows for performance
+                        if (translationCount % 500 == 0) {
+                            ps.executeBatch()
+                        }
+                    }
+                }
+                ps.executeBatch()
+            }
+
+            conn.commit()
+            logger.lifecycle("  Inserted $translationCount translation entries")
+            logger.lifecycle("  Written: ${dbFile.absolutePath} (${dbFile.length() / 1024} KB)")
+        }
+    }
+}
+
+// Register the translation DB task
+val generateTranslationDb by tasks.registering(GenerateTranslationDbTask::class) {
+    group       = "build"
+    description = "Generates translations.db from quran.xlsx and terjemahan text files"
+
+    xlsxInput     = layout.projectDirectory.file("files/quran.xlsx")
+    terjemahanDir = layout.projectDirectory.dir("files/terjemahan")
+    dbOutput      = layout.projectDirectory.file("app/src/main/assets/translations.db")
 }

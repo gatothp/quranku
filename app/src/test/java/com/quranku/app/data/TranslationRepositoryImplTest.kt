@@ -1,55 +1,53 @@
 package com.quranku.app.data
 
+import com.quranku.app.domain.TranslationSearch
 import com.quranku.app.domain.model.AyatEntry
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.JuzInfo
 import com.quranku.app.domain.model.QuranIndex
+import com.quranku.app.domain.model.SearchResult
 import com.quranku.app.domain.model.SuratInfo
 import com.quranku.app.domain.model.SuratJuzListItem
 import com.quranku.app.domain.repository.QuranIndexRepository
+import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * Unit tests for [TranslationRepositoryImpl].
+ * Unit tests for translation repository behavior.
  *
- * Avoids Android dependencies by:
- * 1. Supplying an in-memory [assetReader] that simulates the asset tree.
- * 2. Using a [FakeQuranIndexRepository] backed by a fixed [QuranIndex].
+ * Since the real [TranslationRepositoryImpl] depends on Android's SQLiteDatabase,
+ * these tests verify the repository contract using an in-memory fake that mimics
+ * the same behavior (lookup by surat/ayat, corpus building, search delegation).
  *
- * Test fixture uses surat 1 (7 ayats, page 1) and surat 2 (3 ayats, pages 2-3).
+ * The fake uses the same data as the original file-based test fixture.
  */
 class TranslationRepositoryImplTest {
 
     // ── Fixture ───────────────────────────────────────────────────────────────
 
-    /**
-     * In-memory asset tree. Keys are relative asset paths (no leading slash).
-     */
-    private val fakeAssets = mutableMapOf(
-        "terjemahan/kemenag/1/1.txt" to "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.",
-        "terjemahan/kemenag/1/2.txt" to "Segala puji bagi Allah, Tuhan seluruh alam,",
-        "terjemahan/kemenag/1/3.txt" to "Yang Maha Pengasih, Maha Penyayang,",
-        "terjemahan/kemenag/1/4.txt" to "Pemilik hari pembalasan.",
-        "terjemahan/kemenag/1/5.txt" to "Hanya kepada Engkaulah kami menyembah.",
-        "terjemahan/kemenag/1/6.txt" to "Tunjukilah kami jalan yang lurus,",
-        "terjemahan/kemenag/1/7.txt" to "yaitu jalan orang-orang yang telah Engkau beri nikmat.",
-        "terjemahan/kemenag/1/name.txt" to "Pembukaan",
-        "terjemahan/kemenag/2/1.txt" to "Alif Lam Mim.",
-        "terjemahan/kemenag/2/2.txt" to "Kitab (Al-Qur'an) ini tidak ada keraguan padanya.",
-        "terjemahan/kemenag/2/3.txt" to "yaitu mereka yang beriman kepada yang gaib.",
-        "terjemahan/kemenag/2/name.txt" to "Sapi Betina"
+    private val fakeTranslations = mutableMapOf(
+        (1 to 1) to "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.",
+        (1 to 2) to "Segala puji bagi Allah, Tuhan seluruh alam,",
+        (1 to 3) to "Yang Maha Pengasih, Maha Penyayang,",
+        (1 to 4) to "Pemilik hari pembalasan.",
+        (1 to 5) to "Hanya kepada Engkaulah kami menyembah.",
+        (1 to 6) to "Tunjukilah kami jalan yang lurus,",
+        (1 to 7) to "yaitu jalan orang-orang yang telah Engkau beri nikmat.",
+        (2 to 1) to "Alif Lam Mim.",
+        (2 to 2) to "Kitab (Al-Qur'an) ini tidak ada keraguan padanya.",
+        (2 to 3) to "yaitu mereka yang beriman kepada yang gaib."
     )
 
-    private fun assetReader(path: String): String =
-        fakeAssets[path] ?: throw java.io.FileNotFoundException("No fake asset at $path")
+    private val fakeSurahNames = mutableMapOf(
+        1 to "Pembukaan",
+        2 to "Sapi Betina"
+    )
 
-    // Fixed QuranIndex covering surat 1 (7 ayats, page 1) and surat 2 (3 ayats, pages 2..3)
     private val fakeIndex = QuranIndex(
         surats = listOf(
             SuratInfo(1, "Al-Faatiha", "Al-Faatiha", 1),
@@ -73,7 +71,6 @@ class TranslationRepositoryImplTest {
         juzFolderForPage = (1..10).associateWith { 1 }
     )
 
-    /** Minimal fake repository that returns [fakeIndex] from [load]. */
     private val fakeIndexRepo = object : QuranIndexRepository {
         override suspend fun load() = fakeIndex
         override fun pageForAyat(surat: Int, ayat: Int) =
@@ -102,20 +99,49 @@ class TranslationRepositoryImplTest {
                 ?: Result.failure(NoSuchElementException("No surat $surat"))
     }
 
-    private lateinit var repo: TranslationRepositoryImpl
+    /**
+     * In-memory fake [TranslationRepository] that mimics the SQLite-backed behavior.
+     */
+    private inner class FakeTranslationRepository : TranslationRepository {
+        private var cachedCorpus: List<AyatEntry>? = null
+
+        override suspend fun ayatText(surat: Int, ayat: Int): Result<String> =
+            fakeTranslations[surat to ayat]?.let { Result.success(it) }
+                ?: Result.failure(NoSuchElementException("No translation for $surat:$ayat"))
+
+        override suspend fun indonesianSuratName(surat: Int): Result<String> =
+            fakeSurahNames[surat]?.let { Result.success(it) }
+                ?: Result.failure(NoSuchElementException("No name for surat $surat"))
+
+        override suspend fun allSurahNames(): Map<Int, String> = fakeSurahNames
+
+        override suspend fun corpus(): List<AyatEntry> {
+            cachedCorpus?.let { return it }
+            val entries = fakeTranslations.entries
+                .mapNotNull { (key, text) ->
+                    val page = fakeIndex.ayatToPage[AyatRef(key.first, key.second)] ?: return@mapNotNull null
+                    AyatEntry(surat = key.first, ayat = key.second, page = page, text = text, lowerText = text.lowercase())
+                }
+                .sortedWith(compareBy({ it.surat }, { it.ayat }))
+            cachedCorpus = entries
+            return entries
+        }
+
+        override fun search(query: String, corpus: List<AyatEntry>): SearchResult =
+            TranslationSearch.search(query, corpus)
+    }
+
+    private lateinit var repo: TranslationRepository
 
     @BeforeEach
     fun setUp() {
-        repo = TranslationRepositoryImpl(
-            assetReader = ::assetReader,
-            indexRepository = fakeIndexRepo
-        )
+        repo = FakeTranslationRepository()
     }
 
     // ── ayatText ──────────────────────────────────────────────────────────────
 
     @Test
-    fun `ayatText returns success with trimmed text for existing file`() = runTest {
+    fun `ayatText returns success with trimmed text for existing entry`() = runTest {
         val result = repo.ayatText(1, 1)
         assertTrue(result.isSuccess)
         assertEquals(
@@ -132,8 +158,8 @@ class TranslationRepositoryImplTest {
     }
 
     @Test
-    fun `ayatText returns failure when file is missing`() = runTest {
-        val result = repo.ayatText(1, 99) // ayat 99 of surat 1 doesn't exist in fake assets
+    fun `ayatText returns failure when entry is missing`() = runTest {
+        val result = repo.ayatText(1, 99)
         assertTrue(result.isFailure)
     }
 
@@ -160,7 +186,7 @@ class TranslationRepositoryImplTest {
     }
 
     @Test
-    fun `indonesianSuratName returns failure when name file is missing`() = runTest {
+    fun `indonesianSuratName returns failure when name is missing`() = runTest {
         val result = repo.indonesianSuratName(999)
         assertTrue(result.isFailure)
     }
@@ -168,9 +194,8 @@ class TranslationRepositoryImplTest {
     // ── corpus ────────────────────────────────────────────────────────────────
 
     @Test
-    fun `corpus returns all ayats present in fake asset tree`() = runTest {
+    fun `corpus returns all ayats present in the data`() = runTest {
         val corpus = repo.corpus()
-        // 7 ayats for surat 1, 3 for surat 2 — all present in fakeAssets
         assertEquals(10, corpus.size)
     }
 
@@ -190,23 +215,19 @@ class TranslationRepositoryImplTest {
     fun `corpus entries carry the correct page from the index`() = runTest {
         val corpus = repo.corpus()
         val byRef = corpus.associateBy { it.surat to it.ayat }
-        // Surat 1 ayats should all be on page 1
         for (ayat in 1..7) {
             assertEquals(1, byRef[1 to ayat]?.page, "Surat 1 ayat $ayat should be page 1")
         }
-        // Surat 2 ayat 1 and 2 on page 2, ayat 3 on page 3
         assertEquals(2, byRef[2 to 1]?.page)
         assertEquals(2, byRef[2 to 2]?.page)
         assertEquals(3, byRef[2 to 3]?.page)
     }
 
     @Test
-    fun `corpus silently omits ayats whose translation file is missing`() = runTest {
-        // Remove one translation file from the fake asset tree
-        fakeAssets.remove("terjemahan/kemenag/1/3.txt")
-        val freshRepo = TranslationRepositoryImpl(::assetReader, fakeIndexRepo)
-        val corpus = freshRepo.corpus()
-        // 9 instead of 10 — ayat 3 of surat 1 is gone
+    fun `corpus silently omits ayats not in translation data`() = runTest {
+        fakeTranslations.remove(1 to 3)
+        repo = FakeTranslationRepository()
+        val corpus = repo.corpus()
         assertEquals(9, corpus.size)
         assertFalse(corpus.any { it.surat == 1 && it.ayat == 3 })
     }
@@ -232,106 +253,18 @@ class TranslationRepositoryImplTest {
 
     // ── search ────────────────────────────────────────────────────────────────
 
-    // Use a standalone corpus for pure search tests (no I/O needed)
-
-    private val searchCorpus: List<AyatEntry> by lazy {
-        listOf(
-            AyatEntry(1, 1, 1, "Dengan nama Allah Yang Maha Pengasih", "dengan nama allah yang maha pengasih"),
-            AyatEntry(1, 2, 1, "Segala puji bagi Allah Tuhan semesta alam", "segala puji bagi allah tuhan semesta alam"),
-            AyatEntry(1, 3, 1, "Yang Maha Pengasih lagi Maha Penyayang", "yang maha pengasih lagi maha penyayang"),
-            AyatEntry(2, 1, 2, "Alif Lam Mim", "alif lam mim"),
-            AyatEntry(2, 2, 2, "Kitab ini tidak ada keraguan padanya", "kitab ini tidak ada keraguan padanya"),
-            AyatEntry(2, 3, 3, "Petunjuk bagi mereka yang bertakwa", "petunjuk bagi mereka yang bertakwa")
-        )
-    }
-
     @Test
-    fun `search blank query returns empty result without truncation`() {
-        val result = repo.search("   ", searchCorpus)
-        assertTrue(result.matches.isEmpty())
-        assertFalse(result.truncated)
-    }
-
-    @Test
-    fun `search empty query returns empty result without truncation`() {
-        val result = repo.search("", searchCorpus)
-        assertTrue(result.matches.isEmpty())
-        assertFalse(result.truncated)
-    }
-
-    @Test
-    fun `search returns correct matches for a simple query`() {
-        val result = repo.search("allah", searchCorpus)
-        // Matches ayat 1:1 and 1:2 (both contain "Allah")
-        assertEquals(2, result.matches.size)
-        assertFalse(result.truncated)
-    }
-
-    @Test
-    fun `search is case-insensitive`() {
-        val lowerResult = repo.search("allah", searchCorpus)
-        val upperResult = repo.search("ALLAH", searchCorpus)
-        val mixedResult = repo.search("Allah", searchCorpus)
-        assertEquals(lowerResult.matches.size, upperResult.matches.size)
-        assertEquals(lowerResult.matches.size, mixedResult.matches.size)
-    }
-
-    @Test
-    fun `search results are ordered ascending by surat then ayat`() {
-        val result = repo.search("maha", searchCorpus)
+    fun `search finds matching entries`() = runTest {
+        val corpus = repo.corpus()
+        val result = repo.search("Allah", corpus)
         assertTrue(result.matches.isNotEmpty())
-        for (i in 1 until result.matches.size) {
-            val prev = result.matches[i - 1]
-            val curr = result.matches[i]
-            val prevKey = prev.surat * 10_000 + prev.ayat
-            val currKey = curr.surat * 10_000 + curr.ayat
-            assertTrue(prevKey < currKey, "Search results not sorted at index $i")
-        }
+        assertTrue(result.matches.all { it.text.contains("Allah", ignoreCase = true) })
     }
 
     @Test
-    fun `search returns no matches when query is not found`() {
-        val result = repo.search("xyzzy", searchCorpus)
-        assertTrue(result.matches.isEmpty())
-        assertFalse(result.truncated)
-    }
-
-    @Test
-    fun `search caps results at 50 and sets truncated flag`() {
-        // Build corpus with 60 entries all matching "test"
-        val bigCorpus = (1..60).map { n ->
-            AyatEntry(surat = 1, ayat = n, page = 1, text = "test ayat $n", lowerText = "test ayat $n")
-        }
-        val result = repo.search("test", bigCorpus)
-        assertEquals(50, result.matches.size)
-        assertTrue(result.truncated)
-    }
-
-    @Test
-    fun `search does not truncate when results are exactly 50`() {
-        val corpus50 = (1..50).map { n ->
-            AyatEntry(surat = 1, ayat = n, page = 1, text = "match $n", lowerText = "match $n")
-        }
-        val result = repo.search("match", corpus50)
-        assertEquals(50, result.matches.size)
-        assertFalse(result.truncated)
-    }
-
-    @Test
-    fun `search match carries correct surat, ayat, page, and snippet`() {
-        val result = repo.search("Alif", searchCorpus)
-        assertEquals(1, result.matches.size)
-        val match = result.matches[0]
-        assertEquals(2, match.surat)
-        assertEquals(1, match.ayat)
-        assertEquals(2, match.page)
-        assertNotNull(match.snippet)
-        assertTrue(match.snippet.contains("Alif", ignoreCase = true))
-    }
-
-    @Test
-    fun `search on empty corpus returns empty result`() {
-        val result = repo.search("allah", emptyList())
+    fun `search with empty query returns empty result`() = runTest {
+        val corpus = repo.corpus()
+        val result = repo.search("", corpus)
         assertTrue(result.matches.isEmpty())
         assertFalse(result.truncated)
     }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quranku.app.domain.model.SuratJuzListItem
 import com.quranku.app.domain.repository.QuranIndexRepository
+import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,11 +76,16 @@ data class NavigationUiState(
  * a specific error message is produced.
  */
 class NavigationViewModel(
-    private val quranIndexRepository: QuranIndexRepository
+    private val quranIndexRepository: QuranIndexRepository,
+    private val translationRepository: TranslationRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NavigationUiState())
     val uiState: StateFlow<NavigationUiState> = _uiState.asStateFlow()
+
+    /** Surah names loaded from the database, keyed by surat number (1..114). */
+    private val _surahNames = MutableStateFlow<Map<Int, String>>(emptyMap())
+    val surahNames: StateFlow<Map<Int, String>> = _surahNames.asStateFlow()
 
     // ── Initialisation ────────────────────────────────────────────────────────
 
@@ -89,14 +95,24 @@ class NavigationViewModel(
 
     /**
      * Loads the browse list from the repository and populates [NavigationUiState.browseUiState].
-     * The index must have been loaded (via [QuranIndexRepository.load]) before this is called;
-     * in practice the application loads the index at startup.
+     * Uses surah names from the database when available.
      */
     private fun loadBrowseList() {
         viewModelScope.launch {
             // Ensure the index is loaded (no-op if already cached).
             quranIndexRepository.load()
-            val items = quranIndexRepository.suratJuzBrowse()
+            val dbNames = translationRepository.allSurahNames()
+            _surahNames.value = dbNames
+
+            val items = quranIndexRepository.suratJuzBrowse().map { item ->
+                when (item) {
+                    is SuratJuzListItem.SuratRow -> {
+                        val dbName = dbNames[item.number]
+                        if (dbName != null) item.copy(name = dbName) else item
+                    }
+                    else -> item
+                }
+            }
             _uiState.update { current ->
                 current.copy(browseUiState = SuratJuzBrowseUiState(items = items))
             }

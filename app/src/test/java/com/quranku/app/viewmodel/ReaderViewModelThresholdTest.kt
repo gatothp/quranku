@@ -60,11 +60,13 @@ class ReaderViewModelThresholdTest {
         override val activeEdition: Flow<String> = flowOf("madinah")
         override val lockOrientation: Flow<Boolean> = flowOf(false)
         override val landscapeOrientation: Flow<Boolean> = flowOf(false)
+        override val translationLanguage: Flow<String> = flowOf("id")
         override suspend fun setLastPage(page: Int) {}
         override suspend fun setDarkMode(enabled: Boolean) {}
         override suspend fun setActiveEdition(edition: String) {}
         override suspend fun setLockOrientation(enabled: Boolean) {}
         override suspend fun setLandscapeOrientation(enabled: Boolean) {}
+        override suspend fun setTranslationLanguage(language: String) {}
     }
 
     private val fakePageRepo = object : PageImageRepository {

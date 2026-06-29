@@ -130,6 +130,8 @@ class TranslationViewModelTest {
                     ?: throw java.io.FileNotFoundException("No name for surat $surat")
             }
 
+        override suspend fun allSurahNames(): Map<Int, String> = emptyMap()
+
         override suspend fun corpus(): List<AyatEntry> = emptyList()
 
         override fun search(query: String, corpus: List<AyatEntry>): SearchResult =

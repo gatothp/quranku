@@ -1,5 +1,6 @@
 package com.quranku.app.ui.screens
 
+import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.DarkMode
@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,11 +61,15 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quranku.app.domain.model.BoundaryHint
 import com.quranku.app.domain.model.JuzInfo
@@ -117,11 +122,11 @@ fun ReaderScreen(
     readerViewModel: ReaderViewModel,
     suratInfoForPage: (Int) -> SuratInfo?,
     juzInfoForPage: (Int) -> JuzInfo?,
+    surahNames: Map<Int, String>,
     loadedBitmap: ImageBitmap?,
     isLoading: Boolean,
     showTranslation: Boolean,
     translationViewModel: TranslationViewModel,
-    onBack: () -> Unit,
     onBookmarkClick: () -> Unit,
     onTranslationClick: () -> Unit,
     onSearchClick: () -> Unit,
@@ -143,6 +148,29 @@ fun ReaderScreen(
 
     // ── Top bar visibility (toggles on content tap) ───────────────────────────
     var topBarVisible by remember { mutableStateOf(true) }
+
+    // ── Immersive mode: hide/show system bars in sync with top bar ────────────
+    val view = LocalView.current
+    LaunchedEffect(topBarVisible) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (!topBarVisible) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // Restore system bars when leaving the reader
+    DisposableEffect(Unit) {
+        onDispose {
+            val window = (view.context as? Activity)?.window ?: return@onDispose
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     // ── Viewer width tracked for swipe-threshold calculation ─────────────────
     var viewerWidthPx by remember { mutableFloatStateOf(0f) }
@@ -186,7 +214,7 @@ fun ReaderScreen(
     val page         = uiState.currentPage
     val suratInfo    = suratInfoForPage(page)
     val juzInfo      = juzInfoForPage(page)
-    val titleText    = suratInfo?.transliteratedName ?: "Quran"
+    val titleText    = suratInfo?.let { surahNames[it.number] ?: it.transliteratedName } ?: "Quran"
     val juzNumber    = juzInfo?.number ?: 0
     val subtitleText = "Page $page, Juz' $juzNumber"
 
@@ -218,15 +246,7 @@ fun ReaderScreen(
                         )
                     }
                 },
-                navigationIcon = {
-                    // Leading: home icon
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Default.Home,
-                            contentDescription = "Home"
-                        )
-                    }
-                },
+                navigationIcon = {},
                 actions = {
                     // ── Trailing icon 1: Set Dynamic_Bookmark ─────────────────
                     IconButton(onClick = onBookmarkClick) {

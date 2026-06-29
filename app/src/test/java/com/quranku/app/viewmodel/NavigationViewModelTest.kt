@@ -1,11 +1,14 @@
 package com.quranku.app.viewmodel
 
+import com.quranku.app.domain.model.AyatEntry
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.JuzInfo
 import com.quranku.app.domain.model.QuranIndex
+import com.quranku.app.domain.model.SearchResult
 import com.quranku.app.domain.model.SuratInfo
 import com.quranku.app.domain.model.SuratJuzListItem
 import com.quranku.app.domain.repository.QuranIndexRepository
+import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -142,6 +145,24 @@ class NavigationViewModelTest {
                 ?: Result.failure(NoSuchElementException("No surat $surat"))
     }
 
+    // ── Fake TranslationRepository ────────────────────────────────────────────
+
+    private class FakeTranslationRepository : TranslationRepository {
+        override suspend fun ayatText(surat: Int, ayat: Int): Result<String> =
+            Result.success("fake")
+        override suspend fun indonesianSuratName(surat: Int): Result<String> =
+            Result.success("Surat $surat")
+        override suspend fun allSurahNames(): Map<Int, String> = mapOf(
+            1 to "Al-Fatihah",
+            2 to "Al-Baqarah",
+            3 to "Ali 'Imran",
+            4 to "An-Nisa'"
+        )
+        override suspend fun corpus(): List<AyatEntry> = emptyList()
+        override fun search(query: String, corpus: List<AyatEntry>): SearchResult =
+            SearchResult(matches = emptyList(), truncated = false)
+    }
+
     // ── Test setup ────────────────────────────────────────────────────────────
 
     private val testDispatcher = StandardTestDispatcher()
@@ -152,7 +173,7 @@ class NavigationViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         repo = FakeQuranIndexRepository()
-        viewModel = NavigationViewModel(repo)
+        viewModel = NavigationViewModel(repo, FakeTranslationRepository())
     }
 
     @AfterEach

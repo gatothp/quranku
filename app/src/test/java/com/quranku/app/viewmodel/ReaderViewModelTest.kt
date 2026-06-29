@@ -109,6 +109,7 @@ class ReaderViewModelTest {
         override val activeEdition: Flow<String> = _activeEdition
         override val lockOrientation: Flow<Boolean> = flowOf(false)
         override val landscapeOrientation: Flow<Boolean> = flowOf(false)
+        override val translationLanguage: Flow<String> = flowOf("id")
 
         val lastPageWrites = mutableListOf<Int>()
         val darkModeWrites = mutableListOf<Boolean>()
@@ -131,6 +132,7 @@ class ReaderViewModelTest {
 
         override suspend fun setLockOrientation(enabled: Boolean) {}
         override suspend fun setLandscapeOrientation(enabled: Boolean) {}
+        override suspend fun setTranslationLanguage(language: String) {}
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.quranku.app.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import com.quranku.app.domain.TranslationSearch
 import com.quranku.app.domain.model.AyatEntry
 import com.quranku.app.domain.model.SearchResult
@@ -10,49 +11,79 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
- * Asset-backed implementation of [TranslationRepository].
+ * SQLite-backed implementation of [TranslationRepository].
  *
- * Translation files live under the `terjemahan/kemenag/` folder within the bundled
- * assets (which corresponds to `files/terjemahan/kemenag/` in the repo root, declared
- * as an additional assets source directory in `build.gradle.kts`):
+ * Reads translation data from a pre-built `translations.db` bundled in assets.
+ * The database is copied from assets to the app's internal storage on first access
+ * (standard pattern for read-only pre-populated databases on Android).
  *
- * - Per-ayat text: `terjemahan/kemenag/{surat}/{ayat}.txt`
- * - Indonesian surat name: `terjemahan/kemenag/{surat}/name.txt`
+ * Schema:
+ * - `translations(surat, ayat, language, text)` — per-ayat translation text
+ * - `surah_names(surat, language, name)` — Indonesian surah names
  *
- * [corpus] is loaded lazily and cached on first access. It is built by iterating over
- * all known ayats from the [QuranIndexRepository] Ayat_Index and reading the
- * corresponding translation files; ayats whose files are missing are silently omitted.
- *
- * [search] is a pure function so it can be used and tested without I/O.
- *
- * The [assetReader] parameter accepts a path within the asset tree and returns the
- * file contents, or throws if the file is missing or unreadable. This indirection makes
- * the implementation testable on the JVM without an Android [Context].
+ * The [language] parameter defaults to "id" (Indonesian Kemenag). Future languages
+ * (e.g., "en", "de") can be added by inserting rows into the same database.
  *
  * Requirements: 8.1, 8.5
  */
-class TranslationRepositoryImpl(
-    private val assetReader: (path: String) -> String,
+class TranslationRepositoryImpl private constructor(
+    private val db: SQLiteDatabase,
     private val indexRepository: QuranIndexRepository
 ) : TranslationRepository {
 
     companion object {
-        private const val KEMENAG_BASE = "terjemahan/kemenag"
+        private const val DB_NAME = "translations.db"
+        /** Increment this whenever translations.db is regenerated with new content. */
+        private const val DB_VERSION = 3
 
         /**
-         * Convenience factory that wires [TranslationRepositoryImpl] to an Android
-         * [Context]'s [AssetManager].
+         * Creates the repository by copying the database from assets to internal storage.
+         * Re-copies when the DB version changes (e.g., new languages added).
          */
-        fun create(context: Context, indexRepository: QuranIndexRepository): TranslationRepositoryImpl =
-            TranslationRepositoryImpl(
-                assetReader = { path ->
-                    context.assets.open(path).bufferedReader().use { it.readText() }.trim()
-                },
-                indexRepository = indexRepository
+        fun create(context: Context, indexRepository: QuranIndexRepository): TranslationRepositoryImpl {
+            val dbFile = File(context.filesDir, DB_NAME)
+            val versionFile = File(context.filesDir, "$DB_NAME.version")
+
+            // Check if we need to (re-)copy the DB
+            val currentVersion = if (versionFile.exists()) {
+                versionFile.readText().trim().toIntOrNull() ?: 0
+            } else 0
+
+            if (!dbFile.exists() || currentVersion < DB_VERSION) {
+                // Delete old DB and copy fresh from assets
+                if (dbFile.exists()) dbFile.delete()
+                context.assets.open(DB_NAME).use { input ->
+                    dbFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                versionFile.writeText(DB_VERSION.toString())
+            }
+
+            val db = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY
             )
+
+            return TranslationRepositoryImpl(db, indexRepository)
+        }
     }
+
+    /**
+     * The active translation language code (e.g., "id", "en").
+     * Changing this invalidates the cached corpus so the next [corpus] call reloads.
+     */
+    var language: String = "id"
+        set(value) {
+            if (field != value) {
+                field = value
+                cachedCorpus = null
+            }
+        }
 
     // ── Lazy corpus cache ─────────────────────────────────────────────────────
 
@@ -63,23 +94,62 @@ class TranslationRepositoryImpl(
     // ── Per-ayat text ─────────────────────────────────────────────────────────
 
     /**
-     * Reads `terjemahan/kemenag/{surat}/{ayat}.txt` from assets.
-     * Returns [Result.failure] when the file is missing or cannot be read.
+     * Queries the translation text for a specific ayat from the database.
+     * Returns [Result.failure] when no row is found.
      *
      * Requirement 8.5
      */
     override suspend fun ayatText(surat: Int, ayat: Int): Result<String> =
         withContext(Dispatchers.IO) {
-            readAsset("$KEMENAG_BASE/$surat/$ayat.txt")
+            runCatching {
+                db.rawQuery(
+                    "SELECT text FROM translations WHERE surat = ? AND ayat = ? AND language = ?",
+                    arrayOf(surat.toString(), ayat.toString(), language)
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)
+                    } else {
+                        throw NoSuchElementException("No translation for surat $surat ayat $ayat")
+                    }
+                }
+            }
         }
 
     /**
-     * Reads `terjemahan/kemenag/{surat}/name.txt` from assets.
-     * Returns [Result.failure] when the file is missing or cannot be read.
+     * Queries the Indonesian surah name from the database.
+     * Returns [Result.failure] when no row is found.
      */
     override suspend fun indonesianSuratName(surat: Int): Result<String> =
         withContext(Dispatchers.IO) {
-            readAsset("$KEMENAG_BASE/$surat/name.txt")
+            runCatching {
+                db.rawQuery(
+                    "SELECT name FROM surah_names WHERE surat = ? AND language = ?",
+                    arrayOf(surat.toString(), "id")
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)
+                    } else {
+                        throw NoSuchElementException("No name for surat $surat")
+                    }
+                }
+            }
+        }
+
+    /**
+     * Returns all surah names from the database as a map of surat number to name.
+     */
+    override suspend fun allSurahNames(): Map<Int, String> =
+        withContext(Dispatchers.IO) {
+            val map = mutableMapOf<Int, String>()
+            db.rawQuery(
+                "SELECT surat, name FROM surah_names WHERE language = ?",
+                arrayOf("id")
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    map[cursor.getInt(0)] = cursor.getString(1)
+                }
+            }
+            map
         }
 
     // ── Corpus ────────────────────────────────────────────────────────────────
@@ -87,12 +157,8 @@ class TranslationRepositoryImpl(
     /**
      * Returns the full translation corpus, loading and caching it lazily on first call.
      *
-     * Building the corpus:
-     * 1. Iterates over all entries in [QuranIndexRepository.ayatToPage] (the Ayat_Index),
-     *    sorted ascending by surat number then ayat number.
-     * 2. For each ayat, attempts to read the translation file; ayats with missing or
-     *    unreadable files are silently omitted.
-     * 3. Each [AyatEntry] stores the raw [AyatEntry.text].
+     * Queries all translations from the database, joined with the ayat-to-page index
+     * to build the corpus. Ordered ascending by surat then ayat.
      *
      * Requirements: 8.1, 8.5
      */
@@ -107,27 +173,31 @@ class TranslationRepositoryImpl(
     }
 
     private suspend fun buildCorpus(): List<AyatEntry> = withContext(Dispatchers.IO) {
-        // Ensure the index is loaded
         val index = indexRepository.load()
 
-        // Sort all known ayat refs by surat, then ayat — corpus must be ordered
-        val sortedRefs = index.ayatToPage.keys
-            .sortedWith(compareBy({ it.surat }, { it.ayat }))
-
-        sortedRefs.mapNotNull { ref ->
-            val page = index.ayatToPage[ref] ?: return@mapNotNull null
-            val textResult = readAsset("$KEMENAG_BASE/${ref.surat}/${ref.ayat}.txt")
-            textResult.getOrNull()?.let { text ->
-                AyatEntry(
-                    surat      = ref.surat,
-                    ayat       = ref.ayat,
-                    page       = page,
-                    text       = text,
-                    lowerText  = text.lowercase()
+        val entries = mutableListOf<AyatEntry>()
+        db.rawQuery(
+            "SELECT surat, ayat, text FROM translations WHERE language = ? ORDER BY surat, ayat",
+            arrayOf(language)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val surat = cursor.getInt(0)
+                val ayat = cursor.getInt(1)
+                val text = cursor.getString(2)
+                val page = index.ayatToPage[com.quranku.app.domain.model.AyatRef(surat, ayat)]
+                    ?: continue
+                entries.add(
+                    AyatEntry(
+                        surat = surat,
+                        ayat = ayat,
+                        page = page,
+                        text = text,
+                        lowerText = text.lowercase()
+                    )
                 )
             }
-            // silently omit if file is missing
         }
+        entries
     }
 
     // ── Pure search ───────────────────────────────────────────────────────────
@@ -135,23 +205,8 @@ class TranslationRepositoryImpl(
     /**
      * Delegates to the pure [TranslationSearch.search] function.
      *
-     * Case-insensitive substring search over [corpus].
-     * - Results are ordered ascending by surat number, then ayat number (Requirement 6.3).
-     * - At most 50 results are returned; [SearchResult.truncated] is true when total
-     *   matches exceed the cap (Requirement 6.4).
-     * - Empty or blank [query] returns an empty result with truncated = false.
-     *
      * Requirements: 6.2, 6.3, 6.4
      */
     override fun search(query: String, corpus: List<AyatEntry>): SearchResult =
         TranslationSearch.search(query, corpus)
-
-    // ── Asset I/O helper ──────────────────────────────────────────────────────
-
-    /**
-     * Reads the file at [assetPath] via [assetReader].
-     * Returns [Result.failure] if the file does not exist or an I/O error occurs.
-     */
-    private fun readAsset(assetPath: String): Result<String> =
-        runCatching { assetReader(assetPath) }
 }

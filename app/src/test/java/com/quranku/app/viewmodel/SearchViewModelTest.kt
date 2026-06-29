@@ -75,6 +75,8 @@ class SearchViewModelTest {
         override suspend fun indonesianSuratName(surat: Int): Result<String> =
             Result.success("Surat $surat")
 
+        override suspend fun allSurahNames(): Map<Int, String> = emptyMap()
+
         override suspend fun corpus(): List<AyatEntry> {
             corpusCallCount++
             return corpusEntries

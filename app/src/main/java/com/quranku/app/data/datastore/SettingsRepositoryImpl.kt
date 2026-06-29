@@ -31,6 +31,7 @@ class SettingsRepositoryImpl(
         val ACTIVE_EDITION = stringPreferencesKey("active_edition")
         val LOCK_ORIENTATION = booleanPreferencesKey("lock_orientation")
         val LANDSCAPE_ORIENTATION = booleanPreferencesKey("landscape_orientation")
+        val TRANSLATION_LANGUAGE = stringPreferencesKey("translation_language")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ class SettingsRepositoryImpl(
         const val DEFAULT_ACTIVE_EDITION = "madinah"
         const val DEFAULT_LOCK_ORIENTATION = false
         const val DEFAULT_LANDSCAPE_ORIENTATION = false
+        const val DEFAULT_TRANSLATION_LANGUAGE = "id"
     }
 
     // ── Flows (Requirements 1.5, 9.5, 11.4) ──────────────────────────────────
@@ -134,6 +136,24 @@ class SettingsRepositoryImpl(
     override suspend fun setLandscapeOrientation(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.LANDSCAPE_ORIENTATION] = enabled
+        }
+    }
+
+    // ── Translation language ──────────────────────────────────────────────────
+
+    /**
+     * The active translation language code. Emits "id" until the first explicit call.
+     */
+    override val translationLanguage: Flow<String> = dataStore.data.map { prefs ->
+        prefs[Keys.TRANSLATION_LANGUAGE] ?: DEFAULT_TRANSLATION_LANGUAGE
+    }
+
+    /**
+     * Persists [language] as the active translation language code.
+     */
+    override suspend fun setTranslationLanguage(language: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TRANSLATION_LANGUAGE] = language
         }
     }
 }

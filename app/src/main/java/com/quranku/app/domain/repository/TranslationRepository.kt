@@ -4,12 +4,11 @@ import com.quranku.app.domain.model.AyatEntry
 import com.quranku.app.domain.model.SearchResult
 
 /**
- * Provides access to the Indonesian Kemenag translation corpus stored in the
- * `files/terjemahan/kemenag/` asset tree.
+ * Provides access to translation data stored in the `translations.db` SQLite database.
  *
- * - Per-ayat text lives at `files/terjemahan/kemenag/{surat}/{ayat}.txt`.
- * - Indonesian surat names live at `files/terjemahan/kemenag/{surat}/name.txt`.
- * - The full corpus is loaded lazily and cached on first access.
+ * The database contains:
+ * - `translations(surat, ayat, language, text)` — per-ayat translation text
+ * - `surah_names(surat, language, name)` — localized surah names
  *
  * The [search] function is pure and works over a caller-supplied corpus slice so it
  * can be property-tested independently of I/O.
@@ -19,22 +18,24 @@ import com.quranku.app.domain.model.SearchResult
 interface TranslationRepository {
 
     /**
-     * Reads the Indonesian Kemenag translation text for the ayat identified by
-     * [surat] (1..114) and [ayat] (≥ 1) from
-     * `files/terjemahan/kemenag/{surat}/{ayat}.txt`.
+     * Returns the translation text for the ayat identified by [surat] (1..114)
+     * and [ayat] (≥ 1).
      *
-     * Returns [Result.failure] if the file does not exist or cannot be read
-     * (Requirement 8.5).
+     * Returns [Result.failure] if the entry does not exist (Requirement 8.5).
      */
     suspend fun ayatText(surat: Int, ayat: Int): Result<String>
 
     /**
-     * Reads the Indonesian surat name for [surat] (1..114) from
-     * `files/terjemahan/kemenag/{surat}/name.txt`.
+     * Returns the Indonesian surah name for [surat] (1..114).
      *
-     * Returns [Result.failure] if the file does not exist or cannot be read.
+     * Returns [Result.failure] if the entry does not exist.
      */
     suspend fun indonesianSuratName(surat: Int): Result<String>
+
+    /**
+     * Returns all surah names from the database as a map of surat number (1..114) to name.
+     */
+    suspend fun allSurahNames(): Map<Int, String>
 
     /**
      * Returns the full translation corpus as an ordered list of [AyatEntry] values,
