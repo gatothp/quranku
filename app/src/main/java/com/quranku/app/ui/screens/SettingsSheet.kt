@@ -53,13 +53,13 @@ fun SettingsSheet(
                 .padding(horizontal = 24.dp)
                 .padding(top = 8.dp, bottom = 24.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // Title
             Text(
                 text = "Settings",
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
             )
 
             // ── Translation section ───────────────────────────────────────
@@ -67,7 +67,7 @@ fun SettingsSheet(
                 text = "Translation",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 4.dp),
+                modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
             )
 
             // Indonesian (Kemenag)
@@ -75,7 +75,7 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onTranslationLanguageChanged("id") }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -94,7 +94,7 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onTranslationLanguageChanged("en") }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -108,14 +108,14 @@ fun SettingsSheet(
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // ── Orientation section ───────────────────────────────────────
             Text(
                 text = "Display",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 4.dp),
+                modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
             )
 
             // Lock screen orientation
@@ -123,7 +123,7 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onLockOrientationChanged(!lockOrientation) }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(
@@ -144,7 +144,7 @@ fun SettingsSheet(
                     .clickable(enabled = lockOrientation) {
                         onLandscapeOrientationChanged(!landscapeOrientation)
                     }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(
