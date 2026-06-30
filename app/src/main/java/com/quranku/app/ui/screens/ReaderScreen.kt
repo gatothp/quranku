@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -232,16 +233,21 @@ fun ReaderScreen(
             ) {
             TopAppBar(
                 title = {
-                    // Title: surat name (titleLarge) above "Page n, Juz' m" (titleSmall)
-                    Column {
+                    // Title: surat name and page/juz info — clickable to go to Surat/Juz section
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onSuratJuzClick)
+                            .padding(vertical = 4.dp)
+                    ) {
                         Text(
                             text = titleText,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             maxLines = 1
                         )
                         Text(
                             text = subtitleText,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1
                         )
                     }
@@ -295,13 +301,6 @@ fun ReaderScreen(
                             expanded = overflowMenuExpanded,
                             onDismissRequest = { overflowMenuExpanded = false }
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Surat / Juz") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onSuratJuzClick()
-                                }
-                            )
                             DropdownMenuItem(
                                 text = { Text("Go to") },
                                 onClick = {

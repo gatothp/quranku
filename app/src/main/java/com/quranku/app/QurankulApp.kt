@@ -295,7 +295,7 @@ fun QurankulApp() {
         }
 
         Screen.SURAT_JUZ -> {
-            BackHandler { currentScreen = Screen.HOME }
+            BackHandler { currentScreen = Screen.READER }
             SuratJuzScreen(
                 navigationViewModel = navigationVm,
                 onNavigated         = { currentScreen = Screen.READER },
@@ -348,6 +348,7 @@ fun QurankulApp() {
             maxAyatForSurat = { surat ->
                 app.quranIndexRepository.maxAyat(surat)
             },
+            surahNames = surahNames,
             onGoToPage = { page ->
                 readerVm.requestPage(page)
                 showGoToSheet = false

@@ -54,6 +54,7 @@ fun GoToAyatSheet(
     pageForAyat: (surat: Int, ayat: Int) -> Int?,
     firstAyatOnPage: (page: Int) -> Triple<Int, Int, Int>?,
     maxAyatForSurat: (surat: Int) -> Int,
+    surahNames: Map<Int, String>,
     onGoToPage: (page: Int) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -64,10 +65,27 @@ fun GoToAyatSheet(
     var pageInput  by rememberSaveable { mutableStateOf("") }
     var suratInput by rememberSaveable { mutableStateOf("") }
     var ayatInput  by rememberSaveable { mutableStateOf("") }
+    var suratDisplayText by rememberSaveable { mutableStateOf("") }  // Display: "1: Al-Faatiha"
     var errorMsg   by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSuratSuggestions by rememberSaveable { mutableStateOf(false) }
 
     // Track which field group the user is editing to avoid circular updates
     var editSource by remember { mutableStateOf("") } // "page" or "ayat"
+
+    // Build filtered suggestions based on display text
+    val suratSuggestions = remember(suratDisplayText) {
+        if (suratDisplayText.isEmpty()) {
+            emptyList()
+        } else {
+            (1..114).mapNotNull { surat ->
+                val name = surahNames[surat] ?: return@mapNotNull null
+                val displayOption = "$surat: $name"
+                if (displayOption.contains(suratDisplayText, ignoreCase = true)) {
+                    surat to displayOption
+                } else null
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -104,6 +122,7 @@ fun GoToAyatSheet(
                         if (result != null) {
                             suratInput = result.first.toString()
                             ayatInput = result.second.toString()
+                            suratDisplayText = "${result.first}: ${surahNames[result.first] ?: "Unknown"}"
                         }
                     }
                 },
@@ -118,40 +137,67 @@ fun GoToAyatSheet(
                 modifier          = Modifier.fillMaxWidth(),
             )
 
-            // ── Surat + Ayat fields side-by-side ─────────────────────────
+            // ── Surat + Ayat fields side-by-side ──────────────────────────
             Row(
                 modifier            = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment   = Alignment.Top,
             ) {
-                OutlinedTextField(
-                    value             = suratInput,
-                    onValueChange     = { raw ->
-                        val filtered = raw.filter { it.isDigit() }
-                        suratInput = filtered
-                        errorMsg = null
-                        editSource = "ayat"
-                        // Sync: surat + ayat → page
-                        val surat = filtered.toIntOrNull()
-                        val ayat = ayatInput.toIntOrNull()
-                        if (surat != null && ayat != null) {
-                            val page = pageForAyat(surat, ayat)
-                            if (page != null) {
-                                pageInput = page.toString()
+                // Surat field with autocomplete (70%)
+                Column(modifier = Modifier.weight(0.7f)) {
+                    OutlinedTextField(
+                        value             = suratDisplayText,
+                        onValueChange     = { input ->
+                            suratDisplayText = input
+                            errorMsg = null
+                            editSource = "ayat"
+                            showSuratSuggestions = true
+                            // Try to parse surat number if user enters a number
+                            val number = input.takeWhile { it.isDigit() }.toIntOrNull()
+                            if (number != null && number in 1..114) {
+                                suratInput = number.toString()
+                            }
+                        },
+                        label             = { Text("Surat") },
+                        placeholder       = { Text("Name or number") },
+                        isError           = errorMsg != null && editSource == "ayat",
+                        keyboardOptions   = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction    = ImeAction.Next,
+                        ),
+                        singleLine        = true,
+                        modifier          = Modifier.fillMaxWidth(),
+                    )
+                    
+                    // Suggestions dropdown
+                    if (showSuratSuggestions && suratSuggestions.isNotEmpty()) {
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = true,
+                            onDismissRequest = { showSuratSuggestions = false },
+                            modifier = Modifier.fillMaxWidth(0.7f)
+                        ) {
+                            suratSuggestions.take(10).forEach { (suratNum, displayOption) ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(displayOption) },
+                                    onClick = {
+                                        suratDisplayText = displayOption
+                                        suratInput = suratNum.toString()
+                                        showSuratSuggestions = false
+                                        focusManager.clearFocus()
+                                        // Sync: surat → page with current ayat
+                                        val ayat = ayatInput.toIntOrNull() ?: 1
+                                        val page = pageForAyat(suratNum, ayat)
+                                        if (page != null) {
+                                            pageInput = page.toString()
+                                        }
+                                    }
+                                )
                             }
                         }
-                    },
-                    label             = { Text("Surat") },
-                    placeholder       = { Text("1–114") },
-                    isError           = errorMsg != null && editSource == "ayat",
-                    keyboardOptions   = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction    = ImeAction.Next,
-                    ),
-                    singleLine        = true,
-                    modifier          = Modifier.weight(1f),
-                )
+                    }
+                }
 
+                // Ayat field (30%)
                 OutlinedTextField(
                     value             = ayatInput,
                     onValueChange     = { raw ->
@@ -202,7 +248,7 @@ fun GoToAyatSheet(
                         }
                     }),
                     singleLine        = true,
-                    modifier          = Modifier.weight(1f),
+                    modifier          = Modifier.weight(0.3f),
                 )
             }
 
