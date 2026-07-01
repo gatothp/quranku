@@ -174,9 +174,13 @@ private fun EditionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Format the edition identifier for display: lowercase with first letter capitalised
-    // (e.g. "madinah" → "Madinah", "warsh" → "Warsh").
-    val displayName = edition.capitalize(Locale.current)
+    // Format the edition identifier for display:
+    // underscores → spaces, then capitalise each word
+    // e.g. "madinah" → "Madinah", "madinah_v2" → "Madinah V2"
+    val displayName = edition
+        .replace('_', ' ')
+        .split(' ')
+        .joinToString(" ") { it.capitalize(Locale.current) }
 
     ListItem(
         headlineContent = {

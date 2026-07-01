@@ -102,7 +102,7 @@ class ReaderViewModel(
     /**
      * Called by the gesture layer when the reader completes a horizontal swipe.
      *
-     * Only acts when [swipeFraction] ≥ [SWIPE_THRESHOLD] (20 % of viewer width).
+     * Only acts when [swipeDistancePx] converted to dp is ≥ [SWIPE_THRESHOLD_DP] (40 dp).
      * Swipes below the threshold are silently ignored (Requirement 2.5).
      *
      * On a qualifying swipe:
@@ -112,12 +112,13 @@ class ReaderViewModel(
      * When [currentPage] is already at the boundary, the page does not change and a
      * [BoundaryHint] is emitted (Requirements 2.3, 2.4).
      *
-     * @param direction     Whether the swipe was NEXT (right-to-left) or PREVIOUS (left-to-right).
-     * @param swipeFraction The proportion of the viewer's width covered by the swipe gesture,
-     *                      expressed as a value in 0.0 .. 1.0 (e.g. 0.25 = 25 %).
+     * @param direction       Whether the swipe was NEXT or PREVIOUS.
+     * @param swipeDistancePx Absolute horizontal travel in pixels.
+     * @param density         Screen density (dp-to-px ratio) used to convert the threshold.
      */
-    fun onSwipe(direction: SwipeDirection, swipeFraction: Float) {
-        if (swipeFraction < SWIPE_THRESHOLD) {
+    fun onSwipe(direction: SwipeDirection, swipeDistancePx: Float, density: Float = 1f) {
+        val swipeDp = if (density > 0f) swipeDistancePx / density else swipeDistancePx
+        if (swipeDp < SWIPE_THRESHOLD_DP) {
             // Sub-threshold swipe: ignored (Requirement 2.5)
             return
         }
@@ -264,11 +265,12 @@ class ReaderViewModel(
         const val MAX_PAGE = 604
 
         /**
-         * The minimum swipe fraction (as a proportion of viewer width, 0.0..1.0) required to
-         * trigger a page change. Swipes that cover less than this fraction are ignored.
+         * Minimum horizontal travel in dp required to trigger a page change.
+         * Using a fixed dp value (not a screen-width fraction) keeps the threshold
+         * consistent across phone and tablet screen sizes.
          * Requirement 2.5
          */
-        const val SWIPE_THRESHOLD = 0.20f
+        const val SWIPE_THRESHOLD_DP = 40f
 
         /**
          * Pure navigation function: given the [currentPage] and [direction], returns the

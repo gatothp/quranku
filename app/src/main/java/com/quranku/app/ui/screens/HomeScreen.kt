@@ -33,12 +33,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
 import com.quranku.app.R
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
@@ -74,6 +81,22 @@ fun HomeScreen(
     ) {
         // ── Header ────────────────────────────────────────────────────────
         item {
+            val context = LocalContext.current
+            var textBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+            
+            LaunchedEffect(Unit) {
+                try {
+                    val inputStream = context.assets.open("quranku-text.png")
+                    val bitmap = BitmapFactory.decodeStream(inputStream)
+                    inputStream.close()
+                    if (bitmap != null) {
+                        textBitmap = bitmap.asImageBitmap()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+            
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -86,12 +109,24 @@ fun HomeScreen(
                     contentDescription = "App icon",
                     modifier = Modifier.size(48.dp),
                 )
-                Text(
-                    text = "Quranku",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                
+                if (textBitmap != null) {
+                    Image(
+                        bitmap = textBitmap!!,
+                        contentDescription = "Quranku text",
+                        modifier = Modifier
+                            .height(40.dp)
+                            .width(140.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Text(
+                        text = "Quranku",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
 

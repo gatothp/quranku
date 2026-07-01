@@ -47,7 +47,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,11 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -173,11 +172,8 @@ fun ReaderScreen(
         }
     }
 
-    // ── Viewer width tracked for swipe-threshold calculation ─────────────────
-    var viewerWidthPx by remember { mutableFloatStateOf(0f) }
-
-    // ── Accumulated horizontal drag distance for swipe detection ─────────────
-    var dragAccumulated by remember { mutableFloatStateOf(0f) }
+    // ── Swipe threshold in px ─────────────────────────────────────────────────
+    val density = LocalDensity.current.density
 
     // ── Boundary snackbar (Requirements 2.3, 2.4) ────────────────────────────
     LaunchedEffect(uiState.boundaryHit) {
@@ -353,47 +349,46 @@ fun ReaderScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(pageBackground)
-                // Capture viewer width so swipe fractions can be computed correctly.
-                .onGloballyPositioned { coordinates ->
-                    viewerWidthPx = coordinates.size.width.toFloat()
-                }
-                // Combined gesture: tap toggles top bar, horizontal drag handles page swipe
+                // Observe all gestures WITHOUT consuming any events, so the inner
+                // verticalScroll container always receives every event unobstructed.
+                // Classification at finger-up:
+                //   totalX and totalY both < 10dp  → tap  → toggle top bar
+                //   abs(totalX) >= 40dp             → horizontal swipe → change page
+                //   otherwise                       → do nothing (vertical scroll handled
+                //                                     by the inner scroll container)
                 .pointerInput(Unit) {
+                    val tapMaxPx   = 10.dp.toPx()
+                    val swipeMinPx = 40.dp.toPx()
                     awaitEachGesture {
+                        // requireUnconsumed = false so we still see DOWN even when a
+                        // child already consumed it (e.g. the scroll container)
                         awaitFirstDown(requireUnconsumed = false)
-                        var isTap = true
-                        dragAccumulated = 0f
-
+                        var totalX = 0f
+                        var totalY = 0f
                         while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.changes.all { it.changedToUp() }) {
-                                // All pointers released — evaluate as tap or swipe
-                                if (isTap) {
-                                    topBarVisible = !topBarVisible
-                                } else {
-                                    // Process swipe
-                                    val fractionSwiped =
-                                        if (viewerWidthPx > 0f) {
-                                            kotlin.math.abs(dragAccumulated) / viewerWidthPx
-                                        } else 0f
-                                    val direction = if (dragAccumulated > 0f) {
-                                        SwipeDirection.NEXT
-                                    } else {
-                                        SwipeDirection.PREVIOUS
+                            // Pass = observe without claiming ownership
+                            val event  = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                            val change = event.changes.firstOrNull() ?: break
+                            totalX += change.position.x - change.previousPosition.x
+                            totalY += change.position.y - change.previousPosition.y
+                            if (change.changedToUp()) {
+                                val absX = kotlin.math.abs(totalX)
+                                val absY = kotlin.math.abs(totalY)
+                                when {
+                                    absX < tapMaxPx && absY < tapMaxPx -> {
+                                        // Tap — toggle the top bar
+                                        topBarVisible = !topBarVisible
                                     }
-                                    readerViewModel.onSwipe(direction, fractionSwiped)
+                                    absX >= swipeMinPx && absX > absY -> {
+                                        // Horizontal swipe — change page, never toggle bar
+                                        val direction = if (totalX > 0f) SwipeDirection.NEXT
+                                                        else SwipeDirection.PREVIOUS
+                                        readerViewModel.onSwipe(direction, absX, density)
+                                    }
+                                    // else: vertical drag or small movement — ignore
                                 }
                                 break
                             }
-                            // Track horizontal movement
-                            val change = event.changes.firstOrNull() ?: continue
-                            val dx = change.position.x - change.previousPosition.x
-                            dragAccumulated += dx
-                            // If moved more than touch slop, it's a drag not a tap
-                            if (kotlin.math.abs(dragAccumulated) > viewConfiguration.touchSlop) {
-                                isTap = false
-                            }
-                            change.consume()
                         }
                     }
                 },
