@@ -35,9 +35,11 @@ fun SettingsSheet(
     translationLanguage: String,
     lockOrientation: Boolean,
     landscapeOrientation: Boolean,
+    darkModeEnabled: Boolean,
     onTranslationLanguageChanged: (String) -> Unit,
     onLockOrientationChanged: (Boolean) -> Unit,
     onLandscapeOrientationChanged: (Boolean) -> Unit,
+    onDarkModeChanged: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -110,7 +112,36 @@ fun SettingsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-            // ── Orientation section ───────────────────────────────────────
+            // ── Appearance section ─────────────────────────────────────────
+            Text(
+                text = "Appearance",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
+            )
+
+            // Dark Mode checkbox
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onDarkModeChanged(!darkModeEnabled) }
+                    .padding(vertical = 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = darkModeEnabled,
+                    onCheckedChange = onDarkModeChanged,
+                )
+                Text(
+                    text = "Dark Mode",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            // ── Display section ───────────────────────────────────────────
             Text(
                 text = "Display",
                 style = MaterialTheme.typography.titleSmall,

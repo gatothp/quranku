@@ -115,6 +115,7 @@ fun QurankulApp() {
     val lockOrientation by app.settingsRepository.lockOrientation.collectAsState(initial = false)
     val landscapeOrientation by app.settingsRepository.landscapeOrientation.collectAsState(initial = false)
     val translationLanguage by app.settingsRepository.translationLanguage.collectAsState(initial = "id")
+    val darkModeEnabled by app.settingsRepository.darkMode.collectAsState(initial = false)
 
     // Apply orientation lock
     val activity = context as? android.app.Activity
@@ -251,10 +252,17 @@ fun QurankulApp() {
                 statisticsViewModel = statisticsVm,
                 bookmarkViewModel   = bookmarkVm,
                 lastPage            = readerState.currentPage,
+                isDarkMode          = darkModeEnabled,
                 onContinueReading   = { currentScreen = Screen.READER },
-                onBookmarkTap       = { entry ->
-                    bookmarkVm.navigateToBookmark(entry)
-                },
+                onJuzClick          = { currentScreen = Screen.SURAT_JUZ },
+                onGoToClick         = { showGoToSheet = true },
+                onSearchClick       = { currentScreen = Screen.SEARCH },
+                onBookmarksClick    = {},
+                onFavoritesClick    = {},
+                onSyncClick         = {},
+                onSettingsClick     = { showSettingsSheet = true },
+                onHelpClick         = {},
+                onAboutClick        = {},
             )
         }
 
@@ -378,6 +386,7 @@ fun QurankulApp() {
             translationLanguage = translationLanguage,
             lockOrientation = lockOrientation,
             landscapeOrientation = landscapeOrientation,
+            darkModeEnabled = darkModeEnabled,
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
             },
@@ -386,6 +395,9 @@ fun QurankulApp() {
             },
             onLandscapeOrientationChanged = { enabled ->
                 scope.launch { app.settingsRepository.setLandscapeOrientation(enabled) }
+            },
+            onDarkModeChanged = { enabled ->
+                scope.launch { app.settingsRepository.setDarkMode(enabled) }
             },
             onDismissRequest = { showSettingsSheet = false }
         )

@@ -9,6 +9,7 @@ import com.quranku.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,6 +95,14 @@ class ReaderViewModel(
                     }
                 }
             )
+        }
+
+        // Observe dark mode changes from settings repository (e.g., when changed via Settings sheet)
+        // Requirement 11.4
+        viewModelScope.launch {
+            settingsRepository.darkMode.collect { darkMode ->
+                _uiState.update { it.copy(darkMode = darkMode) }
+            }
         }
     }
 

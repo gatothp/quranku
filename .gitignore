@@ -17,3 +17,6 @@ app/src/main/assets/quran_index.json
 # Keystore
 *.jks
 *.keystore
+
+# Mushaf image assets (large binary files, managed outside version control)
+files/
