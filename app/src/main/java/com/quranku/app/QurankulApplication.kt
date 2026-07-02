@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.quranku.app.data.BookmarkRepositoryImpl
+import com.quranku.app.data.FavoritesRepositoryImpl
 import com.quranku.app.data.PageImageRepositoryImpl
 import com.quranku.app.data.QuranIndexRepositoryImpl
 import com.quranku.app.data.ReadingStatsRepositoryImpl
@@ -11,6 +12,7 @@ import com.quranku.app.data.TranslationRepositoryImpl
 import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
 import com.quranku.app.domain.repository.BookmarkRepository
+import com.quranku.app.domain.repository.FavoritesRepository
 import com.quranku.app.domain.repository.PageImageRepository
 import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.ReadingStatsRepository
@@ -119,6 +121,16 @@ class QurankulApplication : Application() {
         TranslationRepositoryImpl.create(
             context = this,
             indexRepository = quranIndexRepository
+        )
+    }
+
+    /**
+     * Favorites CRUD operations backed by Room database.
+     * Requirements: 1–6
+     */
+    val favoritesRepository: FavoritesRepository by lazy {
+        FavoritesRepositoryImpl(
+            dao = database.favoritesDao()
         )
     }
 }

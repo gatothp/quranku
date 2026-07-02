@@ -2,7 +2,10 @@ package com.quranku.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quranku.app.ui.screens.BookmarkAddRenameSheet
 import com.quranku.app.ui.screens.BookmarkSheetAction
 import com.quranku.app.ui.screens.EditionSelectorSheet
+import com.quranku.app.ui.screens.FavoritesScreen
 import com.quranku.app.ui.screens.GoToAyatSheet
 import com.quranku.app.ui.screens.HomeScreen
 import com.quranku.app.ui.screens.ReaderScreen
@@ -27,6 +31,7 @@ import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.viewmodel.BookmarkViewModel
+import com.quranku.app.viewmodel.FavoritesViewModel
 import com.quranku.app.viewmodel.NavigationViewModel
 import com.quranku.app.viewmodel.ReaderViewModel
 import com.quranku.app.viewmodel.SearchViewModel
@@ -51,6 +56,7 @@ import kotlinx.coroutines.withContext
 private enum class Screen {
     HOME,
     READER,
+    FAVORITES,
     SURAT_JUZ,
     SEARCH,
 }
@@ -99,6 +105,7 @@ fun QurankulApp() {
     val readerVm: ReaderViewModel         = viewModel(factory = factory)
     val navigationVm: NavigationViewModel = viewModel(factory = factory)
     val bookmarkVm: BookmarkViewModel     = viewModel(factory = factory)
+    val favoritesVm: FavoritesViewModel   = viewModel(factory = factory)
     val searchVm: SearchViewModel         = viewModel(factory = factory)
     val translationVm: TranslationViewModel = viewModel(factory = factory)
     val statisticsVm: StatisticsViewModel = viewModel(factory = factory)
@@ -107,8 +114,10 @@ fun QurankulApp() {
     val readerState      by readerVm.uiState.collectAsState()
     val bookmarkUiState  by bookmarkVm.uiState.collectAsState()
     val navigationState  by navigationVm.uiState.collectAsState()
+    val favoritesUiState by favoritesVm.uiState.collectAsState()
     val surahNames       by navigationVm.surahNames.collectAsState()
     val bookmarkNavPage  by bookmarkVm.navigateToPage.collectAsState()
+    val favoritesNavPage by favoritesVm.navigateToPage.collectAsState()
     val translationNavPage by translationVm.openPage.collectAsState()
 
     // ── Orientation settings ──────────────────────────────────────────────────
@@ -140,6 +149,7 @@ fun QurankulApp() {
     var showSingleAyatSheet   by remember { mutableStateOf(false) }
     var showSettingsSheet     by remember { mutableStateOf(false) }
     var showBookmarkAddSheet  by remember { mutableStateOf<BookmarkSheetAction?>(null) }
+    var showAddFavoriteDialog by remember { mutableStateOf(false) }
 
     // ── Index loading guard ───────────────────────────────────────────────────
     // The QuranIndexRepository requires load() to be awaited before any query method
@@ -186,6 +196,23 @@ fun QurankulApp() {
         readerVm.requestPage(page)
         currentScreen = Screen.READER
         bookmarkVm.onNavigationHandled()
+    }
+
+    // ── Favorites → Reader navigation ─────────────────────────────────────────
+    LaunchedEffect(favoritesNavPage) {
+        val page = favoritesNavPage ?: return@LaunchedEffect
+        readerVm.requestPage(page)
+        currentScreen = Screen.READER
+        favoritesVm.onNavigationHandled()
+    }
+
+    // ── Handle add favorite from star button ───────────────────────────────────
+    // When successMessage is set, it means a favorite was added successfully.
+    // Navigate to FavoritesScreen to show the success message.
+    LaunchedEffect(favoritesUiState.successMessage) {
+        if (favoritesUiState.successMessage != null && currentScreen == Screen.READER) {
+            currentScreen = Screen.FAVORITES
+        }
     }
 
     // ── Reload translation when page changes while in translation mode ────────
@@ -258,7 +285,7 @@ fun QurankulApp() {
                 onGoToClick         = { showGoToSheet = true },
                 onSearchClick       = { currentScreen = Screen.SEARCH },
                 onBookmarksClick    = {},
-                onFavoritesClick    = {},
+                onFavoritesClick    = { currentScreen = Screen.FAVORITES },
                 onSyncClick         = {},
                 onSettingsClick     = { showSettingsSheet = true },
                 onHelpClick         = {},
@@ -268,6 +295,18 @@ fun QurankulApp() {
 
         Screen.READER -> {
             BackHandler { currentScreen = Screen.HOME }
+            
+            // Handle star button: check if page is favorited, show dialog if not
+            val onStarClick = {
+                if (favoritesVm.isPageFavorited(readerState.currentPage)) {
+                    // Already favorited, just show the favorites list
+                    currentScreen = Screen.FAVORITES
+                } else {
+                    // Not favorited, ask user if they want to add it
+                    showAddFavoriteDialog = true
+                }
+            }
+            
             ReaderScreen(
                 readerViewModel        = readerVm,
                 suratInfoForPage       = suratInfoForPage,
@@ -299,6 +338,22 @@ fun QurankulApp() {
                 },
                 onEditionClick         = { showEditionSheet = true },
                 onSettingsClick        = { showSettingsSheet = true },
+                onStarButtonClick      = onStarClick,
+                isPageFavorited        = favoritesVm.isPageFavorited(readerState.currentPage),
+                favoritesAddError      = favoritesUiState.addError,
+                onClearFavoritesError  = { favoritesVm.clearAddError() },
+            )
+        }
+
+        Screen.FAVORITES -> {
+            BackHandler { currentScreen = Screen.READER }
+            FavoritesScreen(
+                viewModel = favoritesVm,
+                onNavigate = { page ->
+                    readerVm.requestPage(page)
+                    currentScreen = Screen.READER
+                },
+                onDismiss = { currentScreen = Screen.READER }
             )
         }
 
@@ -359,6 +414,7 @@ fun QurankulApp() {
             surahNames = surahNames,
             onGoToPage = { page ->
                 readerVm.requestPage(page)
+                currentScreen = Screen.READER
                 showGoToSheet = false
             },
             onDismissRequest = {
@@ -421,6 +477,36 @@ fun QurankulApp() {
                 showBookmarkAddSheet = null
             },
             onDismiss = { showBookmarkAddSheet = null }
+        )
+    }
+
+    // Add favorite confirmation dialog
+    if (showAddFavoriteDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddFavoriteDialog = false },
+            title = { Text("Add to Favorites") },
+            text = { Text("Add page ${readerState.currentPage} to your favorites?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        favoritesVm.addFavorite(readerState.currentPage)
+                        showAddFavoriteDialog = false
+                    }
+                ) {
+                    Text("Add")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        // Show favorites list instead
+                        showAddFavoriteDialog = false
+                        currentScreen = Screen.FAVORITES
+                    }
+                ) {
+                    Text("View Favorites")
+                }
+            }
         )
     }
 }

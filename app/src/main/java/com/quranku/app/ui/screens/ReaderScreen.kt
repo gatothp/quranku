@@ -20,15 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,6 +110,9 @@ import kotlinx.coroutines.launch
  * @param onAddStaticBookmarkClick  Called when "Add static bookmark" overflow item is selected.
  * @param onSetTilawahClick         Called when "Set tilawah bookmark" overflow item is selected.
  * @param onEditionClick            Called when "Edition selector" overflow item is selected.
+ * @param onStarButtonClick         Called when the star button (add favorite) is tapped.
+ * @param onAddFavoriteError        Called when adding a favorite fails (pass error message).
+ * @param favoritesAddError         True when the last add favorite operation failed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,15 +134,17 @@ fun ReaderScreen(
     onSetTilawahClick: () -> Unit,
     onEditionClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onStarButtonClick: () -> Unit = {},
+    isPageFavorited: Boolean = false,
+    onAddFavoriteError: (String) -> Unit = {},
+    favoritesAddError: Boolean = false,
+    onClearFavoritesError: () -> Unit = {},
 ) {
     val uiState by readerViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    // ── Overflow menu visibility ──────────────────────────────────────────────
-    var overflowMenuExpanded by remember { mutableStateOf(false) }
 
     // ── Top bar visibility (toggles on content tap) ───────────────────────────
     var topBarVisible by remember { mutableStateOf(true) }
@@ -207,6 +207,16 @@ fun ReaderScreen(
         readerViewModel.dismissError()
     }
 
+    // ── Add favorite error snackbar (Requirement 7.4) ──────────────────────
+    LaunchedEffect(favoritesAddError) {
+        if (favoritesAddError) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                onClearFavoritesError()
+            }
+        }
+    }
+
     // ── Derive title and subtitle from current page ───────────────────────────
     val page         = uiState.currentPage
     val suratInfo    = suratInfoForPage(page)
@@ -250,7 +260,12 @@ fun ReaderScreen(
                 },
                 navigationIcon = {},
                 actions = {
-                    // ── Trailing icon 1: Set Dynamic_Bookmark ─────────────────
+                    // ── Trailing icon 1: Add to Favorites ────────────────────
+                    IconButton(onClick = onStarButtonClick) {
+                        Icon(imageVector = Icons.Outlined.Star, contentDescription = "Favorites")
+                    }
+
+                    // ── Trailing icon 2: Set Dynamic_Bookmark ─────────────────
                     IconButton(onClick = onBookmarkClick) {
                         Icon(
                             imageVector = Icons.Outlined.Bookmark,
@@ -258,81 +273,12 @@ fun ReaderScreen(
                         )
                     }
 
-                    // ── Trailing icon 2: Translation / globe ──────────────────
+                    // ── Trailing icon 3: Translation / globe ──────────────────
                     IconButton(onClick = onTranslationClick) {
                         Icon(
                             imageVector = Icons.Outlined.Language,
                             contentDescription = "View translation"
                         )
-                    }
-
-                    // ── Trailing icon 3: Search ───────────────────────────────
-                    IconButton(onClick = onSearchClick) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "Search ayat"
-                        )
-                    }
-
-                    // ── Trailing icon 4: Dark mode toggle ─────────────────────
-                    IconButton(onClick = { readerViewModel.toggleDarkMode() }) {
-                        Icon(
-                            imageVector = if (uiState.darkMode) Icons.Outlined.LightMode
-                                          else Icons.Outlined.DarkMode,
-                            contentDescription = if (uiState.darkMode) "Disable dark mode"
-                                                 else "Enable dark mode"
-                        )
-                    }
-
-                    // ── Trailing icon 5: Overflow (⋮) menu ────────────────────
-                    Box {
-                        IconButton(onClick = { overflowMenuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "More options"
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = overflowMenuExpanded,
-                            onDismissRequest = { overflowMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Go to") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onGoToClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Add static bookmark") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onAddStaticBookmarkClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Set tilawah bookmark") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onSetTilawahClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Edition") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onEditionClick()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                onClick = {
-                                    overflowMenuExpanded = false
-                                    onSettingsClick()
-                                }
-                            )
-                        }
                     }
                 },
                 // The app-bar chrome theme stays independent of the page dark-mode flag.

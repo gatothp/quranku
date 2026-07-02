@@ -56,6 +56,11 @@ class ViewModelFactory(
                 readingStatsRepository = app.readingStatsRepository
             ) as T
 
+        modelClass.isAssignableFrom(FavoritesViewModel::class.java) ->
+            FavoritesViewModel(
+                favoritesRepository = app.favoritesRepository
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }
