@@ -290,6 +290,32 @@ fun QurankulApp() {
                 onSettingsClick     = { showSettingsSheet = true },
                 onHelpClick         = {},
                 onAboutClick        = {},
+                pageInfoProvider    = { page ->
+                    if (!indexLoaded) {
+                        null
+                    } else {
+                        val index = app.quranIndexRepository
+                        val ayats = index.ayatsOnPage(page)
+                        if (ayats.isNotEmpty()) {
+                            val surat = ayats.first().surat
+                            val firstAyat = ayats.first().ayat
+                            val lastAyat = ayats.last().ayat
+                            val suratName = index.surats().getOrNull(surat - 1)?.transliteratedName ?: "Unknown"
+                            val ayahRange = if (firstAyat == lastAyat) {
+                                firstAyat.toString()
+                            } else {
+                                "$firstAyat-$lastAyat"
+                            }
+                            com.quranku.app.ui.screens.PageInfo(
+                                surahName = suratName,
+                                ayahRange = ayahRange,
+                                pageNumber = page
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                }
             )
         }
 

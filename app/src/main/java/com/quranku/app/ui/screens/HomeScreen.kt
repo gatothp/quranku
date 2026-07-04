@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -84,6 +86,15 @@ private val SurfaceTeal     = Color(0xFFF0FAF6)
 private val TextGray        = Color(0xFF9098A3)
 
 /**
+ * Page information containing surah name, ayah range, and page number
+ */
+data class PageInfo(
+    val surahName: String,      // e.g., "Al-Baqarah"
+    val ayahRange: String,      // e.g., "1-7"
+    val pageNumber: Int         // e.g., 1
+)
+
+/**
  * Home screen — the first screen shown when the app launches.
  *
  * Layout follows the ui.png design mockup:
@@ -112,6 +123,7 @@ fun HomeScreen(
     onHelpClick: () -> Unit = {},
     onAboutClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    pageInfoProvider: (Int) -> PageInfo? = { null }, // Returns surah name, ayah range, and page
 ) {
     val statsState by statisticsViewModel.uiState.collectAsState()
 
@@ -136,10 +148,10 @@ fun HomeScreen(
         item {
             HeroReadingCard(
                 lastPage = lastPage,
-                pagesThisWeek = statsState.weekly,
-                onContinue = onContinueReading,
                 isDarkMode = isDarkMode,
+                onContinue = onContinueReading,
                 modifier = Modifier.padding(horizontal = 20.dp),
+                pageInfoProvider = pageInfoProvider,
             )
             Spacer(Modifier.height(24.dp))
         }
@@ -197,38 +209,46 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(isDarkMode: Boolean = false) {
     val context = LocalContext.current
-    var textBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var logoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 
     LaunchedEffect(Unit) {
         try {
-            val stream = context.assets.open("quranku-text.png")
+            val logoFileName = "quranku-logo-text.png"
+            val stream = context.assets.open(logoFileName)
             val bmp = BitmapFactory.decodeStream(stream)
             stream.close()
-            if (bmp != null) textBitmap = bmp.asImageBitmap()
+            if (bmp != null) logoBitmap = bmp.asImageBitmap()
         } catch (_: Exception) {}
     }
+
+    var darkLogoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val logoFileName = "quranku-logo-text-dark.png"
+            val stream = context.assets.open(logoFileName)
+            val bmp = BitmapFactory.decodeStream(stream)
+            stream.close()
+            if (bmp != null) darkLogoBitmap = bmp.asImageBitmap()
+        } catch (_: Exception) {}
+    }
+
+    val displayBitmap = if (isDarkMode) darkLogoBitmap else logoBitmap
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.Start,
     ) {
-        Image(
-            painter = painterResource(id = R.mipmap.ic_launcher_round),
-            contentDescription = "App icon",
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape),
-        )
-        if (textBitmap != null) {
+        if (displayBitmap != null) {
             Image(
-                bitmap = textBitmap!!,
-                contentDescription = "Quranku",
+                bitmap = displayBitmap!!,
+                contentDescription = "Quranku Logo",
                 modifier = Modifier
-                    .height(28.dp)
-                    .width(110.dp),
+                    .height(56.dp)
+                    .width(180.dp),
                 contentScale = ContentScale.Fit,
             )
         } else {
@@ -247,12 +267,30 @@ private fun HomeHeader(isDarkMode: Boolean = false) {
 @Composable
 private fun HeroReadingCard(
     lastPage: Int,
-    pagesThisWeek: Int,
     onContinue: () -> Unit,
     isDarkMode: Boolean = false,
     modifier: Modifier = Modifier,
+    pageInfoProvider: (Int) -> PageInfo? = { null },
 ) {
-    val progressFraction = (lastPage / 604f).coerceIn(0f, 1f)
+    val context = LocalContext.current
+    var playIcon by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val stream = context.assets.open("play.png")
+            val bmp = BitmapFactory.decodeStream(stream)
+            stream.close()
+            if (bmp != null) playIcon = bmp.asImageBitmap()
+        } catch (_: Exception) {}
+    }
+
+    val pageInfo = pageInfoProvider(lastPage)
+    val displayText = if (pageInfo != null) {
+        "${pageInfo.surahName} ${pageInfo.ayahRange}"
+    } else {
+        "Page $lastPage"
+    }
+    val pageDisplay = "Halaman ${pageInfo?.pageNumber ?: lastPage}"
 
     Box(
         modifier = modifier
@@ -263,76 +301,47 @@ private fun HeroReadingCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
             Text(
-                text = "Continue Reading",
+                text = "Lanjut baca",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White.copy(alpha = 0.75f),
                 letterSpacing = 0.5.sp,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Page $lastPage",
-                style = MaterialTheme.typography.headlineMedium,
+                text = displayText,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (pagesThisWeek > 0) "$pagesThisWeek pages this week"
-                       else "Start your reading journey",
+                text = pageDisplay,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f),
             )
-            Spacer(Modifier.height(20.dp))
+        }
 
-            // Progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = 0.2f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progressFraction)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(HeroGreenAccent),
+        // Play icon in top-right corner
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (playIcon != null) {
+                Image(
+                    bitmap = playIcon!!,
+                    contentDescription = "Play",
+                    modifier = Modifier.size(40.dp),
+                    contentScale = ContentScale.Fit,
                 )
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${(progressFraction * 100).toInt()}% complete",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = HeroGreenAccent,
+            } else {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play",
+                    tint = HeroGreenAccent,
+                    modifier = Modifier.size(40.dp),
                 )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(Color.White.copy(alpha = 0.15f))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Read",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                }
             }
         }
     }
@@ -506,7 +515,7 @@ private fun ReadingStatsRow(
                 )
             }
             Text(
-                text = "Reading Progress",
+                text = "Progres tilawah",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
@@ -521,8 +530,8 @@ private fun ReadingStatsRow(
             ReadingStatCardNew(
                 icon = Icons.Default.LocalFireDepartment,
                 value = statsState.daily.toString(),
-                label = "Today",
-                sublabel = "pages",
+                label = "Hari ini",
+                sublabel = "halaman",
                 accentColor = StatGreen,
                 bgColor = Color(0xFFE8F7EE),
                 isDarkMode = isDarkMode,
@@ -531,8 +540,8 @@ private fun ReadingStatsRow(
             ReadingStatCardNew(
                 icon = Icons.Default.DateRange,
                 value = statsState.weekly.toString(),
-                label = "This Week",
-                sublabel = "pages",
+                label = "Pekan ini",
+                sublabel = "halaman",
                 accentColor = StatBlue,
                 bgColor = Color(0xFFE6EEFD),
                 isDarkMode = isDarkMode,
@@ -541,8 +550,8 @@ private fun ReadingStatsRow(
             ReadingStatCardNew(
                 icon = Icons.Default.Stars,
                 value = statsState.monthly.toString(),
-                label = "This Month",
-                sublabel = "pages",
+                label = "Bulan ini",
+                sublabel = "halaman",
                 accentColor = BadgePurple,
                 bgColor = Color(0xFFF0E8FC),
                 isDarkMode = isDarkMode,
@@ -572,38 +581,27 @@ private fun ReadingStatCardNew(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accentColor,
-                modifier = Modifier.size(32.dp),
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.Black,
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
+                color = Color.Black,
             )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
-                )
-                Text(
-                    text = sublabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isDarkMode) Color(0xFFFBF8F2).copy(alpha = 0.7f) else TextGray,
-                )
-            }
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextGray,
+            )
         }
     }
 }
