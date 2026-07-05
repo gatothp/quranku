@@ -1,126 +1,107 @@
 package com.quranku.app.domain.repository
 
-import com.quranku.app.domain.model.AddStaticResult
+import com.quranku.app.domain.model.AddUserResult
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
-import com.quranku.app.domain.model.Dynamic_Bookmark
 import com.quranku.app.domain.model.RenameResult
-import com.quranku.app.domain.model.Static_Bookmark
-import com.quranku.app.domain.model.Tilawah_Bookmark
+import com.quranku.app.domain.model.UpdatePageResult
 import kotlinx.coroutines.flow.Flow
 
 /**
- * CRUD operations over the three bookmark types: Static_Bookmarks (max 5),
- * the single Dynamic_Bookmark, and the single Tilawah_Bookmark.
+ * CRUD operations for the two bookmark types:
  *
- * Name rules (Requirements 3.10–3.12) apply identically to all three types:
- * - Trim the input.
- * - Empty / whitespace-only → default name containing the page number.
- * - 1..50 characters → stored verbatim.
- * - > 50 characters → rejected; previous name is retained; returns [RenameResult.TooLong].
+ * - **Tilawah** (always exactly 1): tracks recitation progress and drives reading statistics.
+ *   Cannot be permanently deleted. Forward advances record a Reading_Event.
  *
- * On a strictly-forward Tilawah_Bookmark advance ([setTilawah] with a page greater than
- * the previous one), the implementation records a Reading_Event via
- * [ReadingStatsRepository.recordReadingEvent] for the page delta (Requirement 3.8).
+ * - **User bookmarks** (0–4): user-created, fully mutable markers for important pages.
  *
- * Requirements: 3.1–3.20
+ * Naming rules applied to every name parameter:
+ * 1. Trim leading/trailing whitespace.
+ * 2. Empty/whitespace-only → default "Page {page}".
+ * 3. 1–50 chars → stored verbatim.
+ * 4. >50 chars → rejected; previous name retained; operation returns [RenameResult.TooLong].
  */
 interface BookmarkRepository {
 
+    // ── Query ─────────────────────────────────────────────────────────────────
+
     /**
-     * Returns a reactive [Flow] of the unified, display-ordered list of all stored bookmarks.
+     * Reactive stream of all bookmarks in display order:
+     * Tilawah bookmark first, then User bookmarks by creation time (oldest first).
      *
-     * Order: Tilawah_Bookmark first (if present), then Dynamic_Bookmark (if present),
-     * then Static_Bookmarks ordered by creation time (oldest first).
-     *
-     * The [BookmarkEntry.type] discriminator is set correctly for every entry.
-     *
-     * Emits a new list whenever the underlying bookmark data changes.
-     *
-     * Requirements: 3.13
+     * Emits a new list whenever any bookmark data changes.
      */
     fun list(): Flow<List<BookmarkEntry>>
 
-    // ── Static bookmark operations ────────────────────────────────────────────
+    /**
+     * Returns the current Tilawah bookmark, or null if it has never been initialised.
+     * In normal operation this is always non-null after [ensureTilawahExists].
+     */
+    suspend fun getTilawah(): BookmarkEntry?
 
     /**
-     * Creates a new Static_Bookmark permanently tied to [page].
-     *
-     * - Returns [AddStaticResult.Added] when fewer than 5 Static_Bookmarks exist.
-     * - Returns [AddStaticResult.LimitReached] when exactly 5 already exist; nothing is created.
-     *
-     * Name rules are applied: empty/whitespace → "Page [page]"; > 50 chars → use default name.
-     *
-     * Requirements: 3.1, 3.2, 3.10, 3.11
+     * Returns true if [page] has any bookmark (Tilawah or User).
      */
-    suspend fun addStatic(page: Int, name: String?): AddStaticResult
+    suspend fun isPageBookmarked(page: Int): Boolean
+
+    // ── Tilawah operations ────────────────────────────────────────────────────
 
     /**
-     * Deletes the Static_Bookmark with the given [id].
-     * No-op if no bookmark with that id exists.
+     * Creates or moves the Tilawah bookmark to [page].
      *
-     * Requirements: 3.17
+     * If [page] > previous page: records a Reading_Event via
+     * [ReadingStatsRepository.recordReadingEvent] with `pagesRead = page - previousPage`
+     * dated to the current device-local day.
+     *
+     * If [page] ≤ previous page: moves the bookmark but does NOT record an event.
+     *
+     * Naming rules applied to [name].
      */
-    suspend fun deleteStatic(id: Long)
-
-    // ── Dynamic bookmark operations ───────────────────────────────────────────
+    suspend fun setTilawah(page: Int, name: String? = null): BookmarkEntry
 
     /**
-     * Atomically replaces any existing Dynamic_Bookmark with a new one at [page].
-     * Never returns a limit error — the old bookmark is silently deleted first.
-     * Returns the newly created [Dynamic_Bookmark].
-     *
-     * Name rules are applied to [name].
-     *
-     * Requirements: 3.4, 3.5, 3.10, 3.11
+     * Renames the Tilawah bookmark.
+     * Returns [RenameResult.TooLong] if [name] exceeds 50 chars; previous name kept.
      */
-    suspend fun setDynamic(page: Int, name: String?): Dynamic_Bookmark
+    suspend fun renameTilawah(name: String?): RenameResult
 
     /**
-     * Deletes the Dynamic_Bookmark. No-op if none exists.
-     *
-     * Requirements: 3.18
+     * Ensures a Tilawah bookmark exists (creates one at page 1 with name "Tilawah" if absent).
+     * Safe to call multiple times; no-op when one already exists.
      */
-    suspend fun deleteDynamic()
+    suspend fun ensureTilawahExists()
 
-    // ── Tilawah bookmark operations ───────────────────────────────────────────
+    // ── User bookmark operations ──────────────────────────────────────────────
 
     /**
-     * Advances the single Tilawah_Bookmark to [page], atomically replacing any
-     * previously existing one, and returns the new [Tilawah_Bookmark].
-     * Never returns a limit error.
+     * Creates a new User bookmark at [page] with [name].
      *
-     * If [page] > previous page, a Reading_Event with
-     * `pagesRead = page − previousPage` dated to the current device-local day is
-     * recorded via [ReadingStatsRepository.recordReadingEvent] (Requirement 3.8).
-     * If [page] ≤ previous page (or no previous Tilawah_Bookmark existed), the bookmark
-     * still advances but NO Reading_Event is recorded and nothing is subtracted (Req 3.9).
+     * Returns [AddUserResult.Added] if fewer than 4 User bookmarks currently exist.
+     * Returns [AddUserResult.LimitReached] if exactly 4 already exist; nothing created.
      *
-     * Name rules are applied to [name].
-     *
-     * Requirements: 3.6, 3.7, 3.8, 3.9, 3.10, 3.11
+     * Naming rules applied to [name].
      */
-    suspend fun setTilawah(page: Int, name: String?): Tilawah_Bookmark
+    suspend fun addUserBookmark(page: Int, name: String? = null): AddUserResult
 
     /**
-     * Deletes the Tilawah_Bookmark. No-op if none exists.
-     * All previously recorded Reading_Events are left intact (Requirement 3.19).
-     *
-     * Requirements: 3.19
+     * Deletes the User bookmark with [id]. No-op if it doesn't exist.
      */
-    suspend fun deleteTilawah()
+    suspend fun deleteUserBookmark(id: Long)
 
-    // ── Shared rename ─────────────────────────────────────────────────────────
+    /**
+     * Moves the User bookmark with [id] to [page].
+     * Returns [UpdatePageResult.NotFound] if [id] doesn't match any User bookmark.
+     */
+    suspend fun updateUserBookmarkPage(id: Long, page: Int): UpdatePageResult
 
     /**
      * Renames the bookmark identified by [id] and [type].
      *
-     * Applies the same name rules as add:
-     * - empty/whitespace → default name containing the page number;
-     * - 1..50 chars → stored verbatim;
-     * - > 50 chars → [RenameResult.TooLong]; previous name is retained.
+     * - [BookmarkType.TILAWAH]: renames the Tilawah bookmark (id is ignored; there is only one).
+     * - [BookmarkType.USER]: renames the User bookmark with the given id.
      *
-     * Requirements: 3.10, 3.11, 3.12, 3.16
+     * Returns [RenameResult.TooLong] if name > 50 chars (previous name kept).
+     * Returns [RenameResult.NotFound] if the User bookmark id doesn't exist.
      */
     suspend fun rename(id: Long, type: BookmarkType, name: String?): RenameResult
 }

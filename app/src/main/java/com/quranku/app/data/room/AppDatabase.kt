@@ -6,30 +6,28 @@ import androidx.room.RoomDatabase
 /**
  * Single Room database for the Quranku app.
  *
- * Contains six tables:
- *  - `reading_events`    — persisted [ReadingEventEntity] records (Requirement 12.7)
- *  - `static_bookmarks`  — [StaticBookmarkEntity] (up to 5; Requirement 3.1)
- *  - `dynamic_bookmark`  — [DynamicBookmarkEntity] (at most 1; Requirement 3.4)
- *  - `tilawah_bookmark`  — [TilawahBookmarkEntity] (at most 1; Requirement 3.6)
- *  - `favorites`         — [FavoriteEntity] (unlimited; Requirement 6.1)
+ * Tables:
+ *  - `reading_events`   — [ReadingEventEntity] records (reading statistics)
+ *  - `tilawah_bookmark` — [TilawahBookmarkEntity] (exactly 1 row; mandatory)
+ *  - `user_bookmarks`   — [UserBookmarkEntity] (0–4 rows; user-created)
+ *  - `favorites`        — [FavoriteEntity] (unlimited)
  *
- * Build the singleton via [androidx.room.Room.databaseBuilder] in the DI layer:
+ * Version history:
+ *  - 1: initial schema
+ *  - 2: added bookmark tables (static_bookmarks, dynamic_bookmark, tilawah_bookmark)
+ *  - 3: removed static_bookmarks and dynamic_bookmark; replaced with user_bookmarks;
+ *       added created_at column to tilawah_bookmark table
  *
- * ```kotlin
- * Room.databaseBuilder(context, AppDatabase::class.java, "quranku.db").build()
- * ```
- *
- * Requirements: 3.1, 3.4, 3.6, 3.8, 6.1, 6.2, 12.2, 12.7
+ * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
 @Database(
     entities = [
         ReadingEventEntity::class,
-        StaticBookmarkEntity::class,
-        DynamicBookmarkEntity::class,
         TilawahBookmarkEntity::class,
+        UserBookmarkEntity::class,
         FavoriteEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -37,7 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
     /** Provides access to the `reading_events` table. */
     abstract fun readingEventDao(): ReadingEventDao
 
-    /** Provides access to the three bookmark tables. */
+    /** Provides access to the bookmark tables (tilawah + user). */
     abstract fun bookmarkDao(): BookmarkDao
 
     /** Provides access to the `favorites` table. */

@@ -20,9 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -51,10 +49,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +66,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.graphics.BitmapFactory
 import com.quranku.app.domain.model.BoundaryHint
 import com.quranku.app.domain.model.JuzInfo
 import com.quranku.app.domain.model.SuratInfo
@@ -111,6 +112,8 @@ import kotlinx.coroutines.launch
  * @param onSetTilawahClick         Called when "Set tilawah bookmark" overflow item is selected.
  * @param onEditionClick            Called when "Edition selector" overflow item is selected.
  * @param onStarButtonClick         Called when the star button (add favorite) is tapped.
+ * @param isPageFavorited           True if the current page is favorited.
+ * @param isPageBookmarked          True if the current page has a Dynamic bookmark.
  * @param onAddFavoriteError        Called when adding a favorite fails (pass error message).
  * @param favoritesAddError         True when the last add favorite operation failed.
  */
@@ -136,6 +139,7 @@ fun ReaderScreen(
     onSettingsClick: () -> Unit,
     onStarButtonClick: () -> Unit = {},
     isPageFavorited: Boolean = false,
+    isPageBookmarked: Boolean = false,
     onAddFavoriteError: (String) -> Unit = {},
     favoritesAddError: Boolean = false,
     onClearFavoritesError: () -> Unit = {},
@@ -145,6 +149,45 @@ fun ReaderScreen(
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val context = LocalContext.current
+
+    // ── Load bookmark and star images ─────────────────────────────────────────
+    val starFilledBitmap = remember {
+        try {
+            context.assets.open("star-filled.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val starHollowBitmap = remember {
+        try {
+            context.assets.open("star-hollow.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val bookmarkFilledBitmap = remember {
+        try {
+            context.assets.open("bookmark-filled.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val bookmarkHollowBitmap = remember {
+        try {
+            context.assets.open("bookmark-hollow.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     // ── Top bar visibility (toggles on content tap) ───────────────────────────
     var topBarVisible by remember { mutableStateOf(true) }
@@ -260,17 +303,42 @@ fun ReaderScreen(
                 },
                 navigationIcon = {},
                 actions = {
-                    // ── Trailing icon 1: Add to Favorites ────────────────────
+                    // ── Trailing icon 1: Add to Favorites (star) ────────────────
                     IconButton(onClick = onStarButtonClick) {
-                        Icon(imageVector = Icons.Outlined.Star, contentDescription = "Favorites")
+                        if (isPageFavorited && starFilledBitmap != null) {
+                            Image(
+                                bitmap = starFilledBitmap,
+                                contentDescription = "Favorites (filled)",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else if (!isPageFavorited && starHollowBitmap != null) {
+                            Image(
+                                bitmap = starHollowBitmap,
+                                contentDescription = "Favorites (hollow)",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
                     }
 
-                    // ── Trailing icon 2: Set Dynamic_Bookmark ─────────────────
+                    // ── Trailing icon 2: Set Dynamic_Bookmark (bookmark ribbon) ─────
                     IconButton(onClick = onBookmarkClick) {
-                        Icon(
-                            imageVector = Icons.Outlined.Bookmark,
-                            contentDescription = "Set reading bookmark"
-                        )
+                        if (isPageBookmarked && bookmarkFilledBitmap != null) {
+                            Image(
+                                bitmap = bookmarkFilledBitmap,
+                                contentDescription = "Set reading bookmark (filled)",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else if (!isPageBookmarked && bookmarkHollowBitmap != null) {
+                            Image(
+                                bitmap = bookmarkHollowBitmap,
+                                contentDescription = "Set reading bookmark (hollow)",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
                     }
 
                     // ── Trailing icon 3: Translation / globe ──────────────────
@@ -355,6 +423,12 @@ fun ReaderScreen(
                         if (isLandscape) {
                             // Landscape: full screen width, vertically scrollable (Requirement 10.2)
                             val scrollState = rememberScrollState()
+                            
+                            // ── Scroll to top when page changes ───────────────────────
+                            LaunchedEffect(page) {
+                                scrollState.scrollTo(0)
+                            }
+                            
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

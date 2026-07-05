@@ -1,77 +1,52 @@
 package com.quranku.app.domain.model
 
 /**
- * Discriminates the three bookmark types stored and returned by [BookmarkRepository].
+ * Discriminates the two bookmark types used by [BookmarkRepository].
+ *
+ * - [TILAWAH]: The single mandatory recitation-progress bookmark. Always exists.
+ *              Forward advances record Reading_Events via ReadingStatsRepository.
+ * - [USER]:    User-created bookmarks (up to 4). Can be renamed, moved, or deleted.
  */
-enum class BookmarkType { STATIC, DYNAMIC, TILAWAH }
+enum class BookmarkType { TILAWAH, USER }
 
 /**
  * Unified list entry returned by [BookmarkRepository.list].
- * The [type] discriminator distinguishes Static_Bookmarks, the Dynamic_Bookmark,
- * and the Tilawah_Bookmark so the UI can render a visual distinction for each.
+ *
+ * Display order: Tilawah first, then User bookmarks by creation time (oldest first).
  */
 data class BookmarkEntry(
     val id: Long,
     val page: Int,           // 1..604
-    val name: String,        // 1..50 chars after applying naming rules
-    val type: BookmarkType   // STATIC, DYNAMIC, or TILAWAH
+    val name: String,        // 1..50 chars after naming rules
+    val type: BookmarkType   // TILAWAH or USER
 )
 
-/**
- * A permanently page-tied bookmark. Up to 5 may exist simultaneously.
- * Once created, [page] cannot be changed; the bookmark can only be renamed or deleted.
- */
-data class Static_Bookmark(
-    val id: Long,
-    val page: Int,    // 1..604; immutable after creation
-    val name: String  // 1..50 chars
-)
+// ── Result types ──────────────────────────────────────────────────────────────
 
 /**
- * The single reading-position bookmark. At most one exists at a time.
- * Setting a new one atomically replaces any previous Dynamic_Bookmark.
+ * Result of [BookmarkRepository.addUserBookmark].
  */
-data class Dynamic_Bookmark(
-    val id: Long,
-    val page: Int,    // 1..604
-    val name: String  // 1..50 chars
-)
-
-/**
- * The single tilawah (recitation) progress bookmark. At most one exists at a time.
- * Advancing it to a strictly greater page records a [ReadingEvent] for the page delta.
- * An equal or lower advance moves the bookmark but records nothing.
- */
-data class Tilawah_Bookmark(
-    val id: Long,
-    val page: Int,    // 1..604
-    val name: String  // 1..50 chars
-)
-
-// ── Typed result types ────────────────────────────────────────────────────────
-
-/**
- * Result of [BookmarkRepository.addStatic].
- * Returns [Added] when a new Static_Bookmark was created, or [LimitReached] when
- * the maximum of 5 Static_Bookmarks already exist.
- */
-sealed interface AddStaticResult {
-    /** A new Static_Bookmark was successfully created. */
-    data class Added(val bookmark: Static_Bookmark) : AddStaticResult
-
-    /** The 5-bookmark limit is already reached; no bookmark was created. */
-    data object LimitReached : AddStaticResult
+sealed interface AddUserResult {
+    /** Bookmark was created successfully. */
+    data class Added(val bookmark: BookmarkEntry) : AddUserResult
+    /** Max 4 user bookmarks already exist; nothing was created. */
+    data object LimitReached : AddUserResult
 }
 
 /**
- * Result of [BookmarkRepository.rename].
- * Returns [Renamed] when the name was accepted and stored, or [TooLong] when the
- * supplied name exceeded 50 characters and the previous name was retained.
+ * Result of [BookmarkRepository.updateUserBookmarkPage].
+ */
+sealed interface UpdatePageResult {
+    data class Updated(val bookmark: BookmarkEntry) : UpdatePageResult
+    data object NotFound : UpdatePageResult
+}
+
+/**
+ * Result of rename operations.
  */
 sealed interface RenameResult {
-    /** The bookmark was successfully renamed; [entry] reflects the updated state. */
-    data class Renamed(val entry: BookmarkEntry) : RenameResult
-
-    /** The supplied name was > 50 chars; the old name was kept unchanged. */
+    data class Renamed(val bookmark: BookmarkEntry) : RenameResult
+    /** Supplied name exceeded 50 chars; previous name was kept. */
     data object TooLong : RenameResult
+    data object NotFound : RenameResult
 }

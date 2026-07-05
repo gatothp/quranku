@@ -18,11 +18,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,81 +62,66 @@ import kotlinx.coroutines.launch
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 private const val MAX_BOOKMARK_NAME_LENGTH = 50
-private const val MAX_STATIC_BOOKMARKS = 5
 
-// ── Bookmark action type ──────────────────────────────────────────────────────
+// ── Bookmark sheet action ─────────────────────────────────────────────────────
 
 /**
- * Identifies which action button triggered the Add/Rename bottom sheet.
- *
- * - [AddStatic]: the star/pin icon → calls [BookmarkViewModel.addStaticBookmark]
- * - [SetDynamic]: the ribbon icon → calls [BookmarkViewModel.setDynamicBookmark]
- * - [SetTilawah]: the reading-progress icon → calls [BookmarkViewModel.setTilawahBookmark]
- * - [Rename]: the overflow "Rename" action on an existing entry → calls
- *             [BookmarkViewModel.renameBookmark]
+ * Identifies which action triggered the bottom sheet.
  */
 sealed interface BookmarkSheetAction {
-    data class AddStatic(val page: Int) : BookmarkSheetAction
-    data class SetDynamic(val page: Int) : BookmarkSheetAction
+    /** Set/advance the Tilawah bookmark to this page. */
     data class SetTilawah(val page: Int) : BookmarkSheetAction
+    /** Add a new User bookmark for this page. */
+    data class AddUser(val page: Int) : BookmarkSheetAction
+    /** Rename an existing bookmark entry. */
     data class Rename(val entry: BookmarkEntry) : BookmarkSheetAction
+    /** Show checklist to set bookmarks for the current page. */
+    data class SetBookmarksForPage(val page: Int) : BookmarkSheetAction
 }
 
-// ── Top app bar actions (three entry-point icons) ─────────────────────────────
+// ── Top bar actions ───────────────────────────────────────────────────────────
 
 /**
- * Three bookmark entry-point action buttons for placement in a top app bar.
+ * Two bookmark action buttons for the reader top app bar.
  *
- * Subtask: "Three action buttons in top app bar"
- * - [Icons.Outlined.Star]        → Add a Static_Bookmark; disabled/dimmed when 5 already exist
- *                                  (Requirement 3.2).
- * - [Icons.Outlined.Bookmark]    → Set the Dynamic_Bookmark; never disabled (Requirement 3.4).
- * - [Icons.Outlined.AutoStories] → Set/advance the Tilawah_Bookmark; never disabled (Req 3.6).
+ * 1. **Tilawah** (AutoStories icon) — always enabled; sets current recitation position.
+ * 2. **Add User Bookmark** (Star icon) — disabled when 4 User bookmarks exist.
  *
- * @param currentPage    The page the reader is currently viewing.
- * @param limitReached   true when 5 Static_Bookmarks already exist; disables the star button.
- * @param onAddStatic    Called when the star icon is tapped.
- * @param onSetDynamic   Called when the ribbon icon is tapped.
- * @param onSetTilawah   Called when the reading-progress icon is tapped.
- *
- * Requirements: 3.1, 3.2, 3.4, 3.5, 3.6, 3.7
+ * @param currentPage       The page currently shown in the reader.
+ * @param userLimitReached  True when 4 User bookmarks already exist.
+ * @param onSetTilawah      Called when the Tilawah icon is tapped.
+ * @param onAddUser         Called when the star icon is tapped.
  */
 @Composable
 fun BookmarkTopBarActions(
     currentPage: Int,
-    limitReached: Boolean,
-    onAddStatic: (page: Int) -> Unit,
-    onSetDynamic: (page: Int) -> Unit,
+    userLimitReached: Boolean,
     onSetTilawah: (page: Int) -> Unit,
+    onAddUser: (page: Int) -> Unit,
 ) {
-    // Static bookmark — disabled/dimmed when 5 already exist (Requirement 3.2)
+    // Tilawah — always available
+    IconButton(onClick = { onSetTilawah(currentPage) }) {
+        Icon(
+            imageVector = Icons.Filled.AutoStories,
+            contentDescription = "Set tilawah progress to page $currentPage"
+        )
+    }
+
+    // User bookmark — disabled at limit
     IconButton(
-        onClick = { onAddStatic(currentPage) },
-        enabled = !limitReached
+        onClick = { onAddUser(currentPage) },
+        enabled = !userLimitReached
     ) {
         Icon(
-            imageVector = Icons.Outlined.Star,
-            contentDescription = "Add static bookmark for page $currentPage",
-            tint = if (limitReached)
+            imageVector = if (userLimitReached) Icons.Outlined.Star else Icons.Outlined.Star,
+            contentDescription = if (userLimitReached)
+                "Bookmark limit reached"
+            else
+                "Add bookmark for page $currentPage",
+            tint = if (userLimitReached)
                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             else
                 MaterialTheme.colorScheme.onSurface
-        )
-    }
-
-    // Dynamic bookmark — never disabled (Requirement 3.4, 3.5)
-    IconButton(onClick = { onSetDynamic(currentPage) }) {
-        Icon(
-            imageVector = Icons.Outlined.Bookmark,
-            contentDescription = "Set reading position bookmark for page $currentPage"
-        )
-    }
-
-    // Tilawah bookmark — never disabled (Requirement 3.6, 3.7)
-    IconButton(onClick = { onSetTilawah(currentPage) }) {
-        Icon(
-            imageVector = Icons.Outlined.AutoStories,
-            contentDescription = "Set tilawah progress bookmark for page $currentPage"
         )
     }
 }
@@ -143,21 +129,12 @@ fun BookmarkTopBarActions(
 // ── Add / Rename ModalBottomSheet ─────────────────────────────────────────────
 
 /**
- * Shared Add/Rename [ModalBottomSheet] for all three bookmark action types.
+ * Shared Add/Rename [ModalBottomSheet] for both bookmark types.
  *
- * Subtask: "Shared Add/Rename ModalBottomSheet"
- * - Single text field pre-filled with a default name containing the page number.
- * - 0–50 character counter shown below the field.
- * - Save/Cancel buttons.
- * - Inline error "Name must be 50 characters or fewer" when the entry exceeds 50 chars;
- *   Save is disabled in that state.
- * - Empty/whitespace input applies the default name on Save (Requirement 3.11).
- *
- * @param action      Which action triggered this sheet.
- * @param onSave      Called with the entered name (may be empty → repository applies default).
- * @param onDismiss   Called when the sheet is cancelled.
- *
- * Requirements: 3.10, 3.11, 3.12, 3.16
+ * - Pre-filled with a sensible default name.
+ * - Shows a 0/50 character counter.
+ * - Disables Save and shows an inline error when name > 50 chars.
+ * - Sending empty/whitespace applies the default "Page N" name at the repository layer.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,24 +146,27 @@ fun BookmarkAddRenameSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    // Compute a sensible default pre-fill based on the action type
     val defaultName = when (action) {
-        is BookmarkSheetAction.AddStatic  -> "Page ${action.page}"
-        is BookmarkSheetAction.SetDynamic -> "Page ${action.page}"
         is BookmarkSheetAction.SetTilawah -> "Page ${action.page}"
+        is BookmarkSheetAction.AddUser    -> "Page ${action.page}"
         is BookmarkSheetAction.Rename     -> action.entry.name
+        is BookmarkSheetAction.SetBookmarksForPage -> ""  // Not used for this action type
     }
 
     var nameText by rememberSaveable { mutableStateOf(defaultName) }
-
     val isNameTooLong = nameText.length > MAX_BOOKMARK_NAME_LENGTH
-    val charCount = nameText.length
 
     val title = when (action) {
-        is BookmarkSheetAction.AddStatic  -> "Add static bookmark"
-        is BookmarkSheetAction.SetDynamic -> "Set reading position"
         is BookmarkSheetAction.SetTilawah -> "Set tilawah progress"
+        is BookmarkSheetAction.AddUser    -> "Add bookmark"
         is BookmarkSheetAction.Rename     -> "Rename bookmark"
+        is BookmarkSheetAction.SetBookmarksForPage -> ""  // Not used
+    }
+
+    // Don't render for SetBookmarksForPage action
+    if (action is BookmarkSheetAction.SetBookmarksForPage) {
+        onDismiss()
+        return
     }
 
     fun dismiss() {
@@ -217,7 +197,6 @@ fun BookmarkAddRenameSheet(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            // Name text field with character counter
             OutlinedTextField(
                 value = nameText,
                 onValueChange = { nameText = it },
@@ -229,19 +208,17 @@ fun BookmarkAddRenameSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Inline error message when name exceeds 50 chars (Requirement 3.12)
                         if (isNameTooLong) {
                             Text(
-                                text = "Name must be 50 characters or fewer",
+                                text = "Name must be $MAX_BOOKMARK_NAME_LENGTH characters or fewer",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         } else {
-                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(Modifier.weight(1f))
                         }
-                        // 0–50 character counter
                         Text(
-                            text = "$charCount / $MAX_BOOKMARK_NAME_LENGTH",
+                            text = "${nameText.length} / $MAX_BOOKMARK_NAME_LENGTH",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isNameTooLong)
                                 MaterialTheme.colorScheme.error
@@ -256,22 +233,137 @@ fun BookmarkAddRenameSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Save / Cancel buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { dismiss() }) {
-                    Text("Cancel")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = { dismiss() }) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
                 TextButton(
                     onClick = { save() },
                     enabled = !isNameTooLong
-                ) {
-                    Text("Save")
+                ) { Text("Save") }
+            }
+        }
+    }
+}
+
+// ── Bookmark checklist sheet ──────────────────────────────────────────────────
+
+/**
+ * Modal bottom sheet showing a checklist of all bookmarks.
+ * Users can check/uncheck to set bookmarks for the current page.
+ *
+ * When a bookmark checkbox is toggled:
+ * - Tilawah: always moves to current page (always checked for current page)
+ * - User: if checked → move to current page; if unchecked → move to another page (or keep as is)
+ *
+ * For this implementation, we move bookmarks to the current page when checked.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookmarkChecklistSheet(
+    page: Int,
+    bookmarks: List<BookmarkEntry>,
+    onSetTilawah: (page: Int) -> Unit,
+    onUpdateUserPage: (bookmarkId: Long, page: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val scope = rememberCoroutineScope()
+
+    // Track which bookmarks are "set" for this page
+    val bookmarksOnPage = remember(page, bookmarks) {
+        bookmarks.filter { it.page == page }.toSet()
+    }
+
+    fun toggleBookmark(entry: BookmarkEntry) {
+        if (entry.page == page) {
+            // Already on this page, don't need to change
+            return
+        }
+        // Move bookmark to current page
+        when (entry.type) {
+            BookmarkType.TILAWAH -> onSetTilawah(page)
+            BookmarkType.USER    -> onUpdateUserPage(entry.id, page)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { onDismiss() },
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = "Set bookmarks for page $page",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(
+                    items = bookmarks,
+                    key = { "${it.type}_${it.id}" }
+                ) { entry ->
+                    val isOnPage = entry.page == page
+                    val icon = when (entry.type) {
+                        BookmarkType.TILAWAH -> Icons.Filled.AutoStories
+                        BookmarkType.USER    -> Icons.Filled.Star
+                    }
+                    val iconDesc = when (entry.type) {
+                        BookmarkType.TILAWAH -> "Tilawah bookmark"
+                        BookmarkType.USER    -> "User bookmark"
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { if (!isOnPage) toggleBookmark(entry) }
+                            .padding(vertical = 8.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = isOnPage,
+                            onCheckedChange = { if (!isOnPage) toggleBookmark(entry) }
+                        )
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = iconDesc,
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                            )
+                            Text(
+                                text = "Page ${entry.page}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Done")
             }
         }
     }
@@ -280,48 +372,31 @@ fun BookmarkAddRenameSheet(
 // ── Bookmarks list screen ─────────────────────────────────────────────────────
 
 /**
- * Full-screen bookmarks list screen.
+ * Full-screen bookmarks management screen.
  *
- * Subtask: "Full-screen bookmarks list"
+ * Display order:
+ * 1. Tilawah bookmark section (always at top, cannot be deleted, with add bookmark button)
+ * 2. User bookmarks (by creation time, oldest first)
  *
- * Displays all stored bookmarks in display order:
- * 1. Tilawah_Bookmark (if present) — reading-progress icon, "Tilawah progress · Page {n}"
- * 2. Dynamic_Bookmark (if present) — ribbon icon, "Reading position · Page {n}"
- * 3. Static_Bookmarks (by creation time) — pin/star icon, "Page {n}"
+ * Tapping a row navigates to that page.
+ * Overflow menu: Rename (both types) and Delete (User only — Tilawah shows no Delete).
+ * Snackbar shown when [BookmarkUiState.limitReached] is true.
  *
- * Each row has a trailing overflow menu with Rename/Delete.
- * Empty state shown when no bookmarks exist (Requirement 3.14).
- * Tapping a row navigates to the bookmark's page and closes the screen (Req 3.15).
- * Limit snackbar shown when [BookmarkUiState.limitReached] is true (Requirement 3.2).
- *
- * @param uiState         The current [BookmarkUiState] from [BookmarkViewModel].
- * @param onNavigate      Called with a page number when the reader selects a bookmark.
- * @param onAddStatic     Called when the Add Static action is triggered from this screen.
- * @param onRename        Called to rename a bookmark entry.
- * @param onDeleteStatic  Called to delete a Static_Bookmark by id.
- * @param onDeleteDynamic Called to delete the Dynamic_Bookmark.
- * @param onDeleteTilawah Called to delete the Tilawah_Bookmark.
- * @param onDismiss       Called when the screen should close (back button / after navigation).
- * @param onLimitShown    Called after the limit snackbar has been displayed (to clear the flag).
- *
- * Requirements: 3.13, 3.14, 3.15, 3.17, 3.18, 3.19
+ * @param onAddUser Called when the add bookmark button in the Tilawah section is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksListScreen(
     uiState: BookmarkUiState,
     onNavigate: (BookmarkEntry) -> Unit,
-    onAddStatic: () -> Unit,
     onRename: (BookmarkEntry) -> Unit,
-    onDeleteStatic: (Long) -> Unit,
-    onDeleteDynamic: () -> Unit,
-    onDeleteTilawah: () -> Unit,
+    onDeleteUser: (Long) -> Unit,
+    onAddUser: () -> Unit,
     onDismiss: () -> Unit,
     onLimitShown: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Show limit snackbar when limitReached flag is set (Requirement 3.2)
     LaunchedEffect(uiState.limitReached) {
         if (uiState.limitReached) {
             snackbarHostState.showSnackbar(BookmarkViewModel.MSG_LIMIT_REACHED)
@@ -340,13 +415,12 @@ fun BookmarksListScreen(
                             contentDescription = "Close bookmarks"
                         )
                     }
-                }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         if (uiState.isEmpty) {
-            // Empty state (Requirement 3.14)
             BookmarksEmptyState(
                 modifier = Modifier
                     .fillMaxSize()
@@ -358,9 +432,44 @@ fun BookmarksListScreen(
                 contentPadding = innerPadding,
                 modifier = Modifier.fillMaxSize()
             ) {
+                // Tilawah section with add button
+                item {
+                    uiState.tilawah?.let { tilawah ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            BookmarkListRow(
+                                entry = tilawah,
+                                onClick = {
+                                    onNavigate(tilawah)
+                                    onDismiss()
+                                },
+                                onRename = { onRename(tilawah) },
+                                onDelete = null
+                            )
+                            // Add bookmark button below Tilawah
+                            if (!uiState.userLimitReached) {
+                                TextButton(
+                                    onClick = onAddUser,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BookmarkAdd,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text("Add Bookmark")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // User bookmarks list
                 items(
-                    items = uiState.bookmarks,
-                    key = { "${it.type}_${it.id}" }
+                    items = uiState.userBookmarks,
+                    key = { "user_${it.id}" }
                 ) { entry ->
                     BookmarkListRow(
                         entry = entry,
@@ -369,13 +478,7 @@ fun BookmarksListScreen(
                             onDismiss()
                         },
                         onRename = { onRename(entry) },
-                        onDelete = {
-                            when (entry.type) {
-                                BookmarkType.STATIC  -> onDeleteStatic(entry.id)
-                                BookmarkType.DYNAMIC -> onDeleteDynamic()
-                                BookmarkType.TILAWAH -> onDeleteTilawah()
-                            }
-                        }
+                        onDelete = { onDeleteUser(entry.id) }
                     )
                 }
             }
@@ -386,23 +489,19 @@ fun BookmarksListScreen(
 // ── Individual bookmark row ───────────────────────────────────────────────────
 
 /**
- * A single [ListItem] row for one [BookmarkEntry].
+ * A single list row for one [BookmarkEntry].
  *
- * Subtask: "Type-discriminated rows"
- * - TILAWAH:  [Icons.Filled.AutoStories], secondary text "Tilawah progress · Page {n}"
- * - DYNAMIC:  [Icons.Filled.Bookmark],    secondary text "Reading position · Page {n}"
- * - STATIC:   [Icons.Filled.Star],        secondary text "Page {n}"
+ * - TILAWAH: AutoStories icon, "Tilawah progress · Page N" subtitle, no Delete
+ * - USER:    Star icon, "Page N" subtitle, Delete option available
  *
- * Trailing overflow menu provides Rename and Delete actions.
- *
- * Requirements: 3.13, 3.14, 3.15, 3.17, 3.18, 3.19
+ * @param onDelete  Null for Tilawah bookmarks (deletion not allowed).
  */
 @Composable
 private fun BookmarkListRow(
     entry: BookmarkEntry,
     onClick: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
 
@@ -411,20 +510,15 @@ private fun BookmarkListRow(
             Icons.Filled.AutoStories,
             "Tilawah progress · Page ${entry.page}"
         )
-        BookmarkType.DYNAMIC -> Pair(
-            Icons.Filled.Bookmark,
-            "Reading position · Page ${entry.page}"
-        )
-        BookmarkType.STATIC -> Pair(
+        BookmarkType.USER -> Pair(
             Icons.Filled.Star,
             "Page ${entry.page}"
         )
     }
 
-    val iconContentDescription = when (entry.type) {
-        BookmarkType.TILAWAH -> "Tilawah progress bookmark"
-        BookmarkType.DYNAMIC -> "Reading position bookmark"
-        BookmarkType.STATIC  -> "Static bookmark"
+    val iconDesc = when (entry.type) {
+        BookmarkType.TILAWAH -> "Tilawah bookmark"
+        BookmarkType.USER    -> "User bookmark"
     }
 
     ListItem(
@@ -439,7 +533,7 @@ private fun BookmarkListRow(
         leadingContent = {
             Icon(
                 imageVector = icon,
-                contentDescription = iconContentDescription,
+                contentDescription = iconDesc,
                 tint = MaterialTheme.colorScheme.primary
             )
         },
@@ -462,13 +556,15 @@ private fun BookmarkListRow(
                             onRename()
                         }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Delete") },
-                        onClick = {
-                            overflowExpanded = false
-                            onDelete()
-                        }
-                    )
+                    if (onDelete != null) {
+                        DropdownMenuItem(
+                            text = { Text("Delete") },
+                            onClick = {
+                                overflowExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         },
@@ -478,12 +574,6 @@ private fun BookmarkListRow(
 
 // ── Empty state ───────────────────────────────────────────────────────────────
 
-/**
- * Centered empty-state message with bookmark glyph and descriptive text.
- *
- * Subtask: "Empty state"
- * Requirements: 3.14
- */
 @Composable
 private fun BookmarksEmptyState(modifier: Modifier = Modifier) {
     Column(
@@ -492,16 +582,14 @@ private fun BookmarksEmptyState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            imageVector = Icons.Outlined.Bookmark,
+            imageVector = Icons.Outlined.BookmarkBorder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.size(64.dp)
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
-            text = "No bookmarks yet. Use the pin icon to save a page permanently, " +
-                    "the bookmark icon to mark your reading position, or the tilawah icon " +
-                    "to track your reading progress.",
+            text = "No bookmarks yet. Use the bookmark icon in the reader to save your progress.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -509,59 +597,45 @@ private fun BookmarksEmptyState(modifier: Modifier = Modifier) {
     }
 }
 
-// ── Bookmark management composable (stateful host) ────────────────────────────
+// ── Stateful host composable ──────────────────────────────────────────────────
 
 /**
- * Stateful host composable that orchestrates the three bookmark entry-point actions
- * and the shared Add/Rename bottom sheet, wired to [BookmarkViewModel].
+ * Stateful composable that hosts the two top-bar bookmark action buttons and manages
+ * the Add/Rename bottom sheet. Intended for use in the reader's top app bar area.
  *
- * This composable is intended to be used within a reader screen's top app bar area.
- * It renders [BookmarkTopBarActions] plus the [BookmarkAddRenameSheet] overlay when
- * triggered. The [BookmarksListScreen] is shown separately (e.g., from the overflow menu).
- *
- * @param currentPage     The page the reader is currently viewing.
- * @param uiState         The current [BookmarkUiState] from [BookmarkViewModel].
- * @param onAddStatic     Called with (page, name) to add a Static_Bookmark.
- * @param onSetDynamic    Called with (page, name) to set the Dynamic_Bookmark.
- * @param onSetTilawah    Called with (page, name) to set the Tilawah_Bookmark.
- * @param onRename        Called with (id, type, name) to rename a bookmark.
- *
- * Requirements: 3.1, 3.2, 3.4, 3.5, 3.6, 3.7, 3.10, 3.11, 3.12
+ * @param currentPage   Page currently shown in the reader.
+ * @param uiState       Current [BookmarkUiState].
+ * @param onSetTilawah  Called with (page, name) to advance the Tilawah bookmark.
+ * @param onAddUser     Called with (page, name) to add a User bookmark.
+ * @param onRename      Called with (id, type, name) to rename a bookmark.
  */
 @Composable
 fun BookmarkActions(
     currentPage: Int,
     uiState: BookmarkUiState,
-    onAddStatic: (page: Int, name: String) -> Unit,
-    onSetDynamic: (page: Int, name: String) -> Unit,
     onSetTilawah: (page: Int, name: String) -> Unit,
+    onAddUser: (page: Int, name: String) -> Unit,
     onRename: (id: Long, type: BookmarkType, name: String) -> Unit,
 ) {
-    // Tracks which action is currently waiting for the sheet, null = sheet hidden
     var pendingAction by remember { mutableStateOf<BookmarkSheetAction?>(null) }
 
-    // The static icon is disabled when 5 bookmarks already exist (Requirement 3.2)
-    val staticLimitReached = uiState.bookmarks.count { it.type == BookmarkType.STATIC } >= MAX_STATIC_BOOKMARKS
-
     BookmarkTopBarActions(
-        currentPage = currentPage,
-        limitReached = staticLimitReached,
-        onAddStatic  = { page -> pendingAction = BookmarkSheetAction.AddStatic(page) },
-        onSetDynamic = { page -> pendingAction = BookmarkSheetAction.SetDynamic(page) },
-        onSetTilawah = { page -> pendingAction = BookmarkSheetAction.SetTilawah(page) }
+        currentPage      = currentPage,
+        userLimitReached = uiState.userLimitReached,
+        onSetTilawah     = { page -> pendingAction = BookmarkSheetAction.SetTilawah(page) },
+        onAddUser        = { page -> pendingAction = BookmarkSheetAction.AddUser(page) },
     )
 
-    // Show the shared Add/Rename sheet when an action is pending
     pendingAction?.let { action ->
         BookmarkAddRenameSheet(
-            action = action,
-            onSave = { name ->
+            action    = action,
+            onSave    = { name ->
                 when (action) {
-                    is BookmarkSheetAction.AddStatic  -> onAddStatic(action.page, name)
-                    is BookmarkSheetAction.SetDynamic -> onSetDynamic(action.page, name)
                     is BookmarkSheetAction.SetTilawah -> onSetTilawah(action.page, name)
+                    is BookmarkSheetAction.AddUser    -> onAddUser(action.page, name)
                     is BookmarkSheetAction.Rename     ->
                         onRename(action.entry.id, action.entry.type, name)
+                    is BookmarkSheetAction.SetBookmarksForPage -> Unit  // Not used in this context
                 }
                 pendingAction = null
             },

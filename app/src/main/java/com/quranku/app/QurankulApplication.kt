@@ -50,6 +50,10 @@ class QurankulApplication : Application() {
         appScope.launch {
             quranIndexRepository.load()
         }
+        // Ensure the mandatory Tilawah bookmark always exists from first launch.
+        appScope.launch {
+            bookmarkRepository.ensureTilawahExists()
+        }
     }
 
     // ── Room database ─────────────────────────────────────────────────────────

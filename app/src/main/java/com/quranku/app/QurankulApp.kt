@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quranku.app.ui.screens.BookmarkAddRenameSheet
+import com.quranku.app.ui.screens.BookmarkChecklistSheet
 import com.quranku.app.ui.screens.BookmarkSheetAction
+import com.quranku.app.ui.screens.BookmarksListScreen
 import com.quranku.app.ui.screens.EditionSelectorSheet
 import com.quranku.app.ui.screens.FavoritesScreen
 import com.quranku.app.ui.screens.GoToAyatSheet
@@ -57,6 +59,7 @@ private enum class Screen {
     HOME,
     READER,
     FAVORITES,
+    BOOKMARKS,
     SURAT_JUZ,
     SEARCH,
 }
@@ -149,6 +152,7 @@ fun QurankulApp() {
     var showSingleAyatSheet   by remember { mutableStateOf(false) }
     var showSettingsSheet     by remember { mutableStateOf(false) }
     var showBookmarkAddSheet  by remember { mutableStateOf<BookmarkSheetAction?>(null) }
+    var showBookmarkChecklist by remember { mutableStateOf(false) }
     var showAddFavoriteDialog by remember { mutableStateOf(false) }
 
     // ── Index loading guard ───────────────────────────────────────────────────
@@ -284,7 +288,7 @@ fun QurankulApp() {
                 onJuzClick          = { currentScreen = Screen.SURAT_JUZ },
                 onGoToClick         = { showGoToSheet = true },
                 onSearchClick       = { currentScreen = Screen.SEARCH },
-                onBookmarksClick    = {},
+                onBookmarksClick    = { currentScreen = Screen.BOOKMARKS },
                 onFavoritesClick    = { currentScreen = Screen.FAVORITES },
                 onSyncClick         = {},
                 onSettingsClick     = { showSettingsSheet = true },
@@ -343,7 +347,7 @@ fun QurankulApp() {
                 showTranslation        = showTranslationSheet,
                 translationViewModel   = translationVm,
                 onBookmarkClick        = {
-                    showBookmarkAddSheet = BookmarkSheetAction.SetDynamic(readerState.currentPage)
+                    showBookmarkChecklist = true
                 },
                 onTranslationClick     = {
                     if (showTranslationSheet) {
@@ -357,7 +361,7 @@ fun QurankulApp() {
                 onSuratJuzClick        = { currentScreen = Screen.SURAT_JUZ },
                 onGoToClick            = { showGoToSheet = true },
                 onAddStaticBookmarkClick = {
-                    showBookmarkAddSheet = BookmarkSheetAction.AddStatic(readerState.currentPage)
+                    showBookmarkAddSheet = BookmarkSheetAction.AddUser(readerState.currentPage)
                 },
                 onSetTilawahClick      = {
                     showBookmarkAddSheet = BookmarkSheetAction.SetTilawah(readerState.currentPage)
@@ -366,6 +370,7 @@ fun QurankulApp() {
                 onSettingsClick        = { showSettingsSheet = true },
                 onStarButtonClick      = onStarClick,
                 isPageFavorited        = favoritesVm.isPageFavorited(readerState.currentPage),
+                isPageBookmarked       = bookmarkVm.isTilawahPage(readerState.currentPage),
                 favoritesAddError      = favoritesUiState.addError,
                 onClearFavoritesError  = { favoritesVm.clearAddError() },
             )
@@ -380,6 +385,24 @@ fun QurankulApp() {
                     currentScreen = Screen.READER
                 },
                 onDismiss = { currentScreen = Screen.READER }
+            )
+        }
+
+        Screen.BOOKMARKS -> {
+            BackHandler { currentScreen = Screen.READER }
+            BookmarksListScreen(
+                uiState      = bookmarkUiState,
+                onNavigate   = { entry -> bookmarkVm.navigateToBookmark(entry) },
+                onRename     = { entry ->
+                    showBookmarkAddSheet = BookmarkSheetAction.Rename(entry)
+                },
+                onDeleteUser = { id -> bookmarkVm.deleteUserBookmark(id) },
+                onAddUser    = {
+                    // Get current page from reader state
+                    showBookmarkAddSheet = BookmarkSheetAction.AddUser(readerState.currentPage)
+                },
+                onDismiss    = { currentScreen = Screen.READER },
+                onLimitShown = { bookmarkVm.clearLimitReached() }
             )
         }
 
@@ -485,24 +508,38 @@ fun QurankulApp() {
         )
     }
 
-    // Bookmark add/rename sheet (shared for all three action types)
+    // Bookmark add/rename sheet (shared for all action types)
     showBookmarkAddSheet?.let { action ->
         BookmarkAddRenameSheet(
             action    = action,
             onSave    = { name ->
                 when (action) {
-                    is BookmarkSheetAction.AddStatic  ->
-                        bookmarkVm.addStaticBookmark(action.page, name)
-                    is BookmarkSheetAction.SetDynamic ->
-                        bookmarkVm.setDynamicBookmark(action.page, name)
                     is BookmarkSheetAction.SetTilawah ->
                         bookmarkVm.setTilawahBookmark(action.page, name)
+                    is BookmarkSheetAction.AddUser    ->
+                        bookmarkVm.addUserBookmark(action.page, name)
                     is BookmarkSheetAction.Rename     ->
                         bookmarkVm.renameBookmark(action.entry.id, action.entry.type, name)
+                    is BookmarkSheetAction.SetBookmarksForPage -> Unit  // Not used for this sheet
                 }
                 showBookmarkAddSheet = null
             },
             onDismiss = { showBookmarkAddSheet = null }
+        )
+    }
+
+    // Bookmark checklist sheet — set bookmarks for current page
+    if (showBookmarkChecklist) {
+        BookmarkChecklistSheet(
+            page = readerState.currentPage,
+            bookmarks = bookmarkUiState.bookmarks,
+            onSetTilawah = { page ->
+                bookmarkVm.setTilawahBookmark(page)
+            },
+            onUpdateUserPage = { bookmarkId, page ->
+                bookmarkVm.moveUserBookmark(bookmarkId, page)
+            },
+            onDismiss = { showBookmarkChecklist = false }
         )
     }
 

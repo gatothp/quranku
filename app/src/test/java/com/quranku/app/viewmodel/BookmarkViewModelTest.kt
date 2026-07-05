@@ -1,12 +1,10 @@
 package com.quranku.app.viewmodel
 
-import com.quranku.app.domain.model.AddStaticResult
+import com.quranku.app.domain.model.AddUserResult
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
-import com.quranku.app.domain.model.Dynamic_Bookmark
 import com.quranku.app.domain.model.RenameResult
-import com.quranku.app.domain.model.Static_Bookmark
-import com.quranku.app.domain.model.Tilawah_Bookmark
+import com.quranku.app.domain.model.UpdatePageResult
 import com.quranku.app.domain.repository.BookmarkRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,143 +28,127 @@ import org.junit.jupiter.api.Test
 /**
  * Unit tests for [BookmarkViewModel].
  *
+ * The Quran app uses two bookmark types:
+ * - [BookmarkType.TILAWAH]: single mandatory recitation-progress bookmark (always exists)
+ * - [BookmarkType.USER]: up to 4 user-created bookmarks
+ *
  * Covers:
- * - Initial / empty state with isEmpty = true (Requirement 3.14)
- * - Bookmark list with type-discriminated rows (Static, Dynamic, Tilawah) (Requirement 3.13)
- * - Display order: Tilawah first, then Dynamic, then Static by creation time (Requirement 3.13)
- * - Add static bookmark — success and limit-reached flag (Requirements 3.1, 3.2)
- * - Set dynamic bookmark — silent replacement, no limit error (Requirements 3.4, 3.5)
- * - Set tilawah bookmark — silent advance, no limit error (Requirements 3.6, 3.7)
- * - Rename — success and nameTooLong flag (Requirements 3.10, 3.11, 3.12)
- * - Delete static, dynamic, tilawah (Requirements 3.17, 3.18, 3.19)
- * - Navigation: navigateToBookmark emits page, onNavigationHandled resets it (Requirement 3.15)
- * - clearLimitReached / clearNameTooLong helpers
- * - MSG_LIMIT_REACHED constant text
- *
- * All tests use an in-memory [FakeBookmarkRepository] — no Room or Android runtime required.
- *
- * Requirements: 3.1, 3.2, 3.4, 3.5, 3.6, 3.7, 3.10, 3.11, 3.12, 3.13, 3.14,
- *               3.15, 3.17, 3.18, 3.19
+ * - Initial/empty state
+ * - Tilawah bookmark operations (set, rename, forward/backward)
+ * - User bookmark operations (add, delete, move, limit enforcement)
+ * - Rename operations and nameTooLong flag
+ * - Display order: Tilawah first, then User by creation time
+ * - Navigation events
+ * - Error flag helpers
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookmarkViewModelTest {
 
-    // ── Test dispatcher ───────────────────────────────────────────────────────
-
     private val testDispatcher = StandardTestDispatcher()
 
-    @BeforeEach
-    fun setUpDispatcher() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @AfterEach
-    fun tearDownDispatcher() {
-        Dispatchers.resetMain()
-    }
+    @BeforeEach fun setUpDispatcher()   { Dispatchers.setMain(testDispatcher) }
+    @AfterEach  fun tearDownDispatcher() { Dispatchers.resetMain() }
 
     // ── In-memory fake repository ─────────────────────────────────────────────
 
-    /**
-     * Minimal in-memory implementation of [BookmarkRepository].
-     * Emits the current bookmark list as a reactive [Flow] so the ViewModel can observe it.
-     */
     private class FakeBookmarkRepository : BookmarkRepository {
 
-        private val staticBookmarks = mutableListOf<Static_Bookmark>()
-        private var dynamicBookmark: Dynamic_Bookmark? = null
-        private var tilawahBookmark: Tilawah_Bookmark? = null
+        private var tilawahBookmark: BookmarkEntry? = null
+        private val userBookmarks = mutableListOf<BookmarkEntry>()
         private var nextId = 1L
 
-        // Tracks calls for verification
-        var deleteStaticCalledWith: Long? = null
-        var deleteDynamicCalled = false
-        var deleteTilawahCalled = false
-
-        // Configurable rename result
         var renameResult: RenameResult = RenameResult.Renamed(
-            BookmarkEntry(0, 1, "renamed", BookmarkType.STATIC)
+            BookmarkEntry(0, 1, "renamed", BookmarkType.TILAWAH)
         )
+        var ensureTilawahCalled = false
 
         private val _listFlow = MutableStateFlow<List<BookmarkEntry>>(emptyList())
 
         private fun rebuildList() {
             val entries = mutableListOf<BookmarkEntry>()
-            tilawahBookmark?.let {
-                entries.add(BookmarkEntry(it.id, it.page, it.name, BookmarkType.TILAWAH))
-            }
-            dynamicBookmark?.let {
-                entries.add(BookmarkEntry(it.id, it.page, it.name, BookmarkType.DYNAMIC))
-            }
-            staticBookmarks.forEach {
-                entries.add(BookmarkEntry(it.id, it.page, it.name, BookmarkType.STATIC))
-            }
+            tilawahBookmark?.let { entries.add(it) }
+            entries.addAll(userBookmarks)
             _listFlow.value = entries
         }
 
         override fun list(): Flow<List<BookmarkEntry>> = _listFlow.asStateFlow()
 
-        override suspend fun addStatic(page: Int, name: String?): AddStaticResult {
-            if (staticBookmarks.size >= 5) return AddStaticResult.LimitReached
-            val bm = Static_Bookmark(id = nextId++, page = page, name = name ?: "Page $page")
-            staticBookmarks.add(bm)
-            rebuildList()
-            return AddStaticResult.Added(bm)
+        override suspend fun getTilawah(): BookmarkEntry? = tilawahBookmark
+
+        override suspend fun isPageBookmarked(page: Int): Boolean =
+            tilawahBookmark?.page == page || userBookmarks.any { it.page == page }
+
+        override suspend fun ensureTilawahExists() {
+            ensureTilawahCalled = true
+            if (tilawahBookmark == null) {
+                tilawahBookmark = BookmarkEntry(nextId++, 1, "Tilawah", BookmarkType.TILAWAH)
+                rebuildList()
+            }
         }
 
-        override suspend fun deleteStatic(id: Long) {
-            deleteStaticCalledWith = id
-            staticBookmarks.removeAll { it.id == id }
+        override suspend fun setTilawah(page: Int, name: String?): BookmarkEntry {
+            val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: tilawahBookmark?.name ?: "Tilawah"
+            val entry = tilawahBookmark?.copy(page = page, name = resolved)
+                ?: BookmarkEntry(nextId++, page, resolved, BookmarkType.TILAWAH)
+            tilawahBookmark = entry
+            rebuildList()
+            return entry
+        }
+
+        override suspend fun renameTilawah(name: String?): RenameResult {
+            if (renameResult is RenameResult.TooLong) return RenameResult.TooLong
+            val t = tilawahBookmark ?: return RenameResult.NotFound
+            val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Page ${t.page}"
+            tilawahBookmark = t.copy(name = resolved)
+            rebuildList()
+            return RenameResult.Renamed(tilawahBookmark!!)
+        }
+
+        override suspend fun addUserBookmark(page: Int, name: String?): AddUserResult {
+            if (userBookmarks.size >= 4) return AddUserResult.LimitReached
+            val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Page $page"
+            val entry = BookmarkEntry(nextId++, page, resolved, BookmarkType.USER)
+            userBookmarks.add(entry)
+            rebuildList()
+            return AddUserResult.Added(entry)
+        }
+
+        override suspend fun deleteUserBookmark(id: Long) {
+            userBookmarks.removeAll { it.id == id }
             rebuildList()
         }
 
-        override suspend fun setDynamic(page: Int, name: String?): Dynamic_Bookmark {
-            val bm = Dynamic_Bookmark(id = nextId++, page = page, name = name ?: "Page $page")
-            dynamicBookmark = bm
+        override suspend fun updateUserBookmarkPage(id: Long, page: Int): UpdatePageResult {
+            val idx = userBookmarks.indexOfFirst { it.id == id }
+            if (idx < 0) return UpdatePageResult.NotFound
+            val updated = userBookmarks[idx].copy(page = page)
+            userBookmarks[idx] = updated
             rebuildList()
-            return bm
-        }
-
-        override suspend fun deleteDynamic() {
-            deleteDynamicCalled = true
-            dynamicBookmark = null
-            rebuildList()
-        }
-
-        override suspend fun setTilawah(page: Int, name: String?): Tilawah_Bookmark {
-            val bm = Tilawah_Bookmark(id = nextId++, page = page, name = name ?: "Page $page")
-            tilawahBookmark = bm
-            rebuildList()
-            return bm
-        }
-
-        override suspend fun deleteTilawah() {
-            deleteTilawahCalled = true
-            tilawahBookmark = null
-            rebuildList()
+            return UpdatePageResult.Updated(updated)
         }
 
         override suspend fun rename(id: Long, type: BookmarkType, name: String?): RenameResult {
-            if (renameResult is RenameResult.Renamed) {
-                // Update in-memory state to reflect the rename
-                when (type) {
-                    BookmarkType.STATIC -> {
-                        val idx = staticBookmarks.indexOfFirst { it.id == id }
-                        if (idx >= 0) {
-                            staticBookmarks[idx] = staticBookmarks[idx].copy(name = name ?: "Page ${staticBookmarks[idx].page}")
-                        }
-                    }
-                    BookmarkType.DYNAMIC -> dynamicBookmark = dynamicBookmark?.copy(name = name ?: "Page ${dynamicBookmark!!.page}")
-                    BookmarkType.TILAWAH -> tilawahBookmark = tilawahBookmark?.copy(name = name ?: "Page ${tilawahBookmark!!.page}")
+            if (renameResult is RenameResult.TooLong) return RenameResult.TooLong
+            val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Page 1"
+            return when (type) {
+                BookmarkType.TILAWAH -> {
+                    tilawahBookmark = tilawahBookmark?.copy(name = resolved)
+                    rebuildList()
+                    RenameResult.Renamed(tilawahBookmark!!)
                 }
-                rebuildList()
+                BookmarkType.USER -> {
+                    val idx = userBookmarks.indexOfFirst { it.id == id }
+                    if (idx < 0) return RenameResult.NotFound
+                    userBookmarks[idx] = userBookmarks[idx].copy(name = resolved)
+                    rebuildList()
+                    RenameResult.Renamed(userBookmarks[idx])
+                }
             }
-            return renameResult
         }
 
-        /** Helper to pre-populate 5 static bookmarks for limit-testing. */
-        suspend fun fillStaticBookmarks() {
-            repeat(5) { addStatic(page = it + 1, name = "Bookmark ${it + 1}") }
+        /** Helper: pre-populate 4 user bookmarks for limit testing. */
+        suspend fun fillUserBookmarks() {
+            repeat(4) { addUserBookmark(page = it + 1, name = "Bookmark ${it + 1}") }
         }
     }
 
@@ -181,571 +163,363 @@ class BookmarkViewModelTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 1. Initial / empty state
+    // 1. Initial state
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `initial state has empty bookmarks list`() = runTest {
+    fun `initial state starts empty before ensureTilawah completes`() = runTest {
         viewModel = buildViewModel()
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertTrue(state.bookmarks.isEmpty(), "Initial bookmarks list should be empty")
+        // Before advancing, list is empty
+        assertTrue(viewModel.uiState.value.bookmarks.isEmpty())
     }
 
     @Test
-    fun `isEmpty is true when no bookmarks are stored (Req 3 14)`() = runTest {
+    fun `after ensureTilawahExists Tilawah bookmark appears`() = runTest {
         viewModel = buildViewModel()
         advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.isEmpty,
-            "isEmpty should be true when there are no bookmarks (Requirement 3.14)")
-    }
-
-    @Test
-    fun `initial state has no error flags set`() = runTest {
-        viewModel = buildViewModel()
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.limitReached, "limitReached should be false initially")
-        assertFalse(state.nameTooLong, "nameTooLong should be false initially")
+        // ensureTilawahExists is called in init
+        assertTrue(fakeRepo.ensureTilawahCalled)
+        val tilawah = viewModel.uiState.value.tilawah
+        assertNotNull(tilawah)
+        assertEquals(BookmarkType.TILAWAH, tilawah!!.type)
     }
 
     @Test
     fun `initial navigateToPage is null`() = runTest {
         viewModel = buildViewModel()
         advanceUntilIdle()
+        assertNull(viewModel.navigateToPage.value)
+    }
 
-        assertNull(viewModel.navigateToPage.value, "navigateToPage should be null initially")
+    @Test
+    fun `initial error flags are false`() = runTest {
+        viewModel = buildViewModel()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.limitReached)
+        assertFalse(viewModel.uiState.value.nameTooLong)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. Bookmark list populated and isEmpty reacts correctly
+    // 2. Tilawah bookmark
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `isEmpty is false after adding a static bookmark`() = runTest {
+    fun `setTilawahBookmark updates the Tilawah entry page`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 10, name = "My Bookmark")
         advanceUntilIdle()
 
-        assertFalse(viewModel.uiState.value.isEmpty,
-            "isEmpty should be false once a bookmark is added")
+        viewModel.setTilawahBookmark(page = 300)
+        advanceUntilIdle()
+
+        assertEquals(300, viewModel.uiState.value.tilawah?.page)
     }
 
     @Test
-    fun `isEmpty is false after setting dynamic bookmark`() = runTest {
+    fun `setTilawahBookmark carries TILAWAH type discriminator`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 50, name = "Reading pos")
+        viewModel.setTilawahBookmark(page = 150, name = "Recitation")
         advanceUntilIdle()
 
-        assertFalse(viewModel.uiState.value.isEmpty)
+        val entry = viewModel.uiState.value.tilawah
+        assertNotNull(entry)
+        assertEquals(BookmarkType.TILAWAH, entry!!.type)
     }
 
     @Test
-    fun `isEmpty is false after setting tilawah bookmark`() = runTest {
+    fun `setTilawahBookmark does not set limitReached`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 100, name = "Tilawah")
+        viewModel.setTilawahBookmark(page = 200)
         advanceUntilIdle()
 
-        assertFalse(viewModel.uiState.value.isEmpty)
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 3. Bookmark list — type-discriminated rows (Requirement 3.13)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun `static bookmark row carries STATIC type discriminator (Req 3 13)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 5, name = "Static")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.single()
-        assertEquals(BookmarkType.STATIC, entry.type,
-            "Static bookmark entry must have type=STATIC (Requirement 3.13)")
-        assertEquals(5, entry.page)
-        assertEquals("Static", entry.name)
+        assertFalse(viewModel.uiState.value.limitReached)
     }
 
     @Test
-    fun `dynamic bookmark row carries DYNAMIC type discriminator (Req 3 13)`() = runTest {
+    fun `isTilawahPage returns true only for the current Tilawah page`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 20, name = "Dynamic")
+        viewModel.setTilawahBookmark(page = 77)
         advanceUntilIdle()
 
-        val entry = viewModel.uiState.value.bookmarks.single()
-        assertEquals(BookmarkType.DYNAMIC, entry.type,
-            "Dynamic bookmark entry must have type=DYNAMIC (Requirement 3.13)")
-        assertEquals(20, entry.page)
-        assertEquals("Dynamic", entry.name)
-    }
-
-    @Test
-    fun `tilawah bookmark row carries TILAWAH type discriminator (Req 3 13)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 300, name = "Tilawah")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.single()
-        assertEquals(BookmarkType.TILAWAH, entry.type,
-            "Tilawah bookmark entry must have type=TILAWAH (Requirement 3.13)")
-        assertEquals(300, entry.page)
-        assertEquals("Tilawah", entry.name)
+        assertTrue(viewModel.isTilawahPage(77))
+        assertFalse(viewModel.isTilawahPage(78))
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 4. Display order: Tilawah first, Dynamic second, Static last (Requirement 3.13)
+    // 3. User bookmarks
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `display order is Tilawah first then Dynamic then Static (Req 3 13)`() = runTest {
+    fun `addUserBookmark under limit adds entry with no limitReached`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "Static1")
-        viewModel.setDynamicBookmark(page = 50, name = "Dyn")
-        viewModel.setTilawahBookmark(page = 200, name = "Til")
+        viewModel.addUserBookmark(page = 42, name = "My spot")
         advanceUntilIdle()
 
-        val bookmarks = viewModel.uiState.value.bookmarks
-        assertEquals(3, bookmarks.size)
-        assertEquals(BookmarkType.TILAWAH, bookmarks[0].type,
-            "First entry should be TILAWAH")
-        assertEquals(BookmarkType.DYNAMIC, bookmarks[1].type,
-            "Second entry should be DYNAMIC")
-        assertEquals(BookmarkType.STATIC, bookmarks[2].type,
-            "Third entry should be STATIC")
+        val state = viewModel.uiState.value
+        assertFalse(state.limitReached)
+        assertEquals(1, state.userBookmarks.size)
+        assertEquals(42, state.userBookmarks.first().page)
     }
 
     @Test
-    fun `static bookmarks appear in creation order after reading-progress entries`() = runTest {
+    fun `addUserBookmark at limit of 4 sets limitReached to true`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 100, name = "Til")
-        viewModel.addStaticBookmark(page = 10, name = "S1")
-        viewModel.addStaticBookmark(page = 20, name = "S2")
-        viewModel.addStaticBookmark(page = 30, name = "S3")
+        fakeRepo.fillUserBookmarks()
         advanceUntilIdle()
 
-        val bookmarks = viewModel.uiState.value.bookmarks
-        assertEquals(4, bookmarks.size)
-        assertEquals(BookmarkType.TILAWAH, bookmarks[0].type)
-        val staticEntries = bookmarks.drop(1)
-        assertEquals(listOf("S1", "S2", "S3"), staticEntries.map { it.name },
-            "Static bookmarks should appear in creation order")
-    }
-
-    @Test
-    fun `list with only dynamic and tilawah has no static rows`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 5, name = "D")
-        viewModel.setTilawahBookmark(page = 10, name = "T")
-        advanceUntilIdle()
-
-        val bookmarks = viewModel.uiState.value.bookmarks
-        assertEquals(2, bookmarks.size)
-        assertTrue(bookmarks.none { it.type == BookmarkType.STATIC })
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 5. Add static bookmark — success and limit-reached (Requirements 3.1, 3.2)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun `addStaticBookmark under the limit adds entry with no limitReached flag (Req 3 1)`() =
-        runTest {
-            viewModel = buildViewModel()
-            viewModel.addStaticBookmark(page = 42, name = "Bookmark")
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.limitReached, "limitReached should be false when under the limit")
-            assertEquals(1, state.bookmarks.size)
-            assertEquals(42, state.bookmarks.first().page)
-        }
-
-    @Test
-    fun `addStaticBookmark at the limit sets limitReached to true (Req 3 2)`() = runTest {
-        viewModel = buildViewModel()
-        fakeRepo.fillStaticBookmarks() // fills 5 bookmarks in the fake repo directly
-        advanceUntilIdle()
-
-        // Attempt to add a 6th
-        viewModel.addStaticBookmark(page = 99, name = "6th")
+        viewModel.addUserBookmark(page = 99, name = "5th")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertTrue(state.limitReached,
-            "limitReached must be true when 5 static bookmarks already exist (Requirement 3.2)")
-        assertEquals(5, state.bookmarks.count { it.type == BookmarkType.STATIC },
-            "The bookmark list must still have exactly 5 static entries — none was added")
+            "limitReached must be true when 4 user bookmarks already exist")
+        assertEquals(4, state.userBookmarks.size,
+            "No 5th bookmark should have been added")
     }
 
     @Test
-    fun `addStaticBookmark at the limit does not change existing bookmarks (Req 3 2)`() = runTest {
+    fun `addUserBookmark carries USER type discriminator`() = runTest {
         viewModel = buildViewModel()
-        fakeRepo.fillStaticBookmarks()
+        viewModel.addUserBookmark(page = 10, name = "User bm")
         advanceUntilIdle()
 
-        val before = viewModel.uiState.value.bookmarks.map { it.id }
-        viewModel.addStaticBookmark(page = 500, name = "Extra")
+        val entry = viewModel.uiState.value.userBookmarks.single()
+        assertEquals(BookmarkType.USER, entry.type)
+    }
+
+    @Test
+    fun `deleteUserBookmark removes the targeted entry`() = runTest {
+        viewModel = buildViewModel()
+        viewModel.addUserBookmark(page = 10, name = "Delete me")
+        viewModel.addUserBookmark(page = 20, name = "Keep me")
         advanceUntilIdle()
 
-        val after = viewModel.uiState.value.bookmarks.map { it.id }
-        assertEquals(before, after, "Existing bookmarks must not change on limit-reached (Req 3.2)")
+        val targetId = viewModel.uiState.value.userBookmarks.first { it.name == "Delete me" }.id
+        viewModel.deleteUserBookmark(targetId)
+        advanceUntilIdle()
+
+        val remaining = viewModel.uiState.value.userBookmarks
+        assertEquals(1, remaining.size)
+        assertEquals("Keep me", remaining.first().name)
+    }
+
+    @Test
+    fun `moveUserBookmark updates the page of the targeted bookmark`() = runTest {
+        viewModel = buildViewModel()
+        viewModel.addUserBookmark(page = 10, name = "Movable")
+        advanceUntilIdle()
+
+        val id = viewModel.uiState.value.userBookmarks.single().id
+        viewModel.moveUserBookmark(id, 50)
+        advanceUntilIdle()
+
+        assertEquals(50, viewModel.uiState.value.userBookmarks.single().page)
     }
 
     @Test
     fun `clearLimitReached resets limitReached to false`() = runTest {
         viewModel = buildViewModel()
-        fakeRepo.fillStaticBookmarks()
+        fakeRepo.fillUserBookmarks()
         advanceUntilIdle()
 
-        viewModel.addStaticBookmark(page = 99, name = "6th")
+        viewModel.addUserBookmark(page = 99, name = "5th")
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.limitReached)
 
         viewModel.clearLimitReached()
-        assertFalse(viewModel.uiState.value.limitReached,
-            "clearLimitReached should reset the flag to false")
+        assertFalse(viewModel.uiState.value.limitReached)
     }
 
     @Test
-    fun `MSG_LIMIT_REACHED contains the number 5`() {
-        assertTrue(BookmarkViewModel.MSG_LIMIT_REACHED.contains("5"),
-            "The limit-reached message should mention 5 (Requirement 3.2)")
+    fun `MSG_LIMIT_REACHED contains the number 4`() {
+        assertTrue(
+            BookmarkViewModel.MSG_LIMIT_REACHED.contains("4"),
+            "The limit-reached message should mention 4"
+        )
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 6. Set dynamic bookmark — silent replacement, no limit error (Req 3.4, 3.5)
+    // 4. Display order
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `setDynamicBookmark creates entry with correct page and type (Req 3 4)`() = runTest {
+    fun `display order is Tilawah first then User bookmarks`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 77, name = "My Pos")
+        advanceUntilIdle()  // creates Tilawah
+
+        viewModel.addUserBookmark(page = 10, name = "U1")
+        viewModel.addUserBookmark(page = 20, name = "U2")
         advanceUntilIdle()
 
-        val entry = viewModel.uiState.value.bookmarks.single()
-        assertEquals(77, entry.page)
-        assertEquals(BookmarkType.DYNAMIC, entry.type)
+        val bookmarks = viewModel.uiState.value.bookmarks
+        assertTrue(bookmarks.isNotEmpty())
+        assertEquals(BookmarkType.TILAWAH, bookmarks.first().type,
+            "Tilawah must be the first entry")
+        val userEntries = bookmarks.filter { it.type == BookmarkType.USER }
+        assertEquals(listOf("U1", "U2"), userEntries.map { it.name },
+            "User bookmarks must appear after Tilawah in creation order")
     }
 
     @Test
-    fun `setDynamicBookmark replaces previous without limit error (Req 3 5)`() = runTest {
+    fun `userLimitReached is false when fewer than 4 user bookmarks exist`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 10, name = "First")
+        viewModel.addUserBookmark(page = 1, name = "A")
+        viewModel.addUserBookmark(page = 2, name = "B")
         advanceUntilIdle()
 
-        viewModel.setDynamicBookmark(page = 99, name = "Second")
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.limitReached,
-            "No limitReached when replacing dynamic bookmark (Requirement 3.5)")
-        val dynamicEntries = state.bookmarks.filter { it.type == BookmarkType.DYNAMIC }
-        assertEquals(1, dynamicEntries.size,
-            "There should be exactly one dynamic bookmark after replacement")
-        assertEquals(99, dynamicEntries.first().page, "Dynamic bookmark should be updated to page 99")
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 7. Set tilawah bookmark — silent advance, no limit error (Req 3.6, 3.7)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun `setTilawahBookmark creates entry with correct page and type (Req 3 6)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 150, name = "Tilawah")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.single()
-        assertEquals(150, entry.page)
-        assertEquals(BookmarkType.TILAWAH, entry.type)
+        assertFalse(viewModel.uiState.value.userLimitReached)
     }
 
     @Test
-    fun `setTilawahBookmark advances without limit error (Req 3 7)`() = runTest {
+    fun `userLimitReached is true when 4 user bookmarks exist`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 100, name = "First")
+        fakeRepo.fillUserBookmarks()
         advanceUntilIdle()
 
-        viewModel.setTilawahBookmark(page = 200, name = "Advanced")
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.limitReached,
-            "No limitReached when advancing tilawah bookmark (Requirement 3.7)")
-        val tilawahEntries = state.bookmarks.filter { it.type == BookmarkType.TILAWAH }
-        assertEquals(1, tilawahEntries.size,
-            "There should be exactly one tilawah bookmark after advance")
-        assertEquals(200, tilawahEntries.first().page,
-            "Tilawah bookmark should be advanced to page 200")
+        assertTrue(viewModel.uiState.value.userLimitReached)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 8. Rename — success and nameTooLong flag (Req 3.10, 3.11, 3.12)
+    // 5. Rename
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
     fun `renameBookmark success clears nameTooLong flag`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "Old Name")
+        viewModel.addUserBookmark(page = 1, name = "Old")
         advanceUntilIdle()
 
-        val entry = viewModel.uiState.value.bookmarks.first()
-        fakeRepo.renameResult = RenameResult.Renamed(entry.copy(name = "New Name"))
-
-        viewModel.renameBookmark(entry.id, entry.type, "New Name")
+        val entry = viewModel.uiState.value.userBookmarks.first()
+        viewModel.renameBookmark(entry.id, BookmarkType.USER, "New Name")
         advanceUntilIdle()
 
-        assertFalse(viewModel.uiState.value.nameTooLong,
-            "nameTooLong should be false after a successful rename")
+        assertFalse(viewModel.uiState.value.nameTooLong)
     }
 
     @Test
-    fun `renameBookmark with TooLong result sets nameTooLong to true (Req 3 12)`() = runTest {
+    fun `renameBookmark TooLong sets nameTooLong to true`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "Original")
+        viewModel.addUserBookmark(page = 1, name = "Original")
         advanceUntilIdle()
 
-        val entry = viewModel.uiState.value.bookmarks.first()
         fakeRepo.renameResult = RenameResult.TooLong
-
-        viewModel.renameBookmark(entry.id, entry.type, "a".repeat(51))
+        val entry = viewModel.uiState.value.userBookmarks.first()
+        viewModel.renameBookmark(entry.id, BookmarkType.USER, "a".repeat(51))
         advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value.nameTooLong,
-            "nameTooLong must be true when name exceeds 50 characters (Requirement 3.12)")
+        assertTrue(viewModel.uiState.value.nameTooLong)
     }
 
     @Test
     fun `renameBookmark TooLong does not update bookmark name`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 5, name = "Valid")
+        viewModel.addUserBookmark(page = 5, name = "Valid")
         advanceUntilIdle()
 
         fakeRepo.renameResult = RenameResult.TooLong
-        val entry = viewModel.uiState.value.bookmarks.first()
-
-        viewModel.renameBookmark(entry.id, entry.type, "a".repeat(51))
+        val entry = viewModel.uiState.value.userBookmarks.first()
+        viewModel.renameBookmark(entry.id, BookmarkType.USER, "a".repeat(51))
         advanceUntilIdle()
 
-        // Name should still be "Valid" since TooLong retains the previous name
-        assertEquals("Valid", viewModel.uiState.value.bookmarks.first().name,
+        assertEquals("Valid", viewModel.uiState.value.userBookmarks.first().name,
             "Name must be unchanged when rename is rejected as TooLong")
+    }
+
+    @Test
+    fun `renameBookmark for Tilawah type works correctly`() = runTest {
+        viewModel = buildViewModel()
+        advanceUntilIdle()
+
+        val tilawah = viewModel.uiState.value.tilawah!!
+        viewModel.renameBookmark(tilawah.id, BookmarkType.TILAWAH, "My Tilawah")
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.nameTooLong)
     }
 
     @Test
     fun `clearNameTooLong resets nameTooLong to false`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "X")
+        viewModel.addUserBookmark(page = 1, name = "X")
         advanceUntilIdle()
 
         fakeRepo.renameResult = RenameResult.TooLong
-        val entry = viewModel.uiState.value.bookmarks.first()
-        viewModel.renameBookmark(entry.id, entry.type, "a".repeat(51))
+        val entry = viewModel.uiState.value.userBookmarks.first()
+        viewModel.renameBookmark(entry.id, BookmarkType.USER, "a".repeat(51))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.nameTooLong)
 
         viewModel.clearNameTooLong()
-        assertFalse(viewModel.uiState.value.nameTooLong,
-            "clearNameTooLong should reset the flag to false")
-    }
-
-    @Test
-    fun `renameBookmark delegates to correct type — dynamic`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 30, name = "Dyn")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.first { it.type == BookmarkType.DYNAMIC }
-        fakeRepo.renameResult = RenameResult.Renamed(entry.copy(name = "Dyn Renamed"))
-
-        viewModel.renameBookmark(entry.id, BookmarkType.DYNAMIC, "Dyn Renamed")
-        advanceUntilIdle()
-
-        assertFalse(viewModel.uiState.value.nameTooLong)
-    }
-
-    @Test
-    fun `renameBookmark delegates to correct type — tilawah`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 50, name = "Til")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.first { it.type == BookmarkType.TILAWAH }
-        fakeRepo.renameResult = RenameResult.Renamed(entry.copy(name = "Til Renamed"))
-
-        viewModel.renameBookmark(entry.id, BookmarkType.TILAWAH, "Til Renamed")
-        advanceUntilIdle()
-
         assertFalse(viewModel.uiState.value.nameTooLong)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 9. Delete operations (Requirements 3.17, 3.18, 3.19)
+    // 6. Navigation
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `deleteStaticBookmark removes the entry from the list (Req 3 17)`() = runTest {
+    fun `navigateToBookmark emits the bookmark page`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 10, name = "ToDelete")
+        viewModel.addUserBookmark(page = 42, name = "Bookmark")
         advanceUntilIdle()
 
-        val id = viewModel.uiState.value.bookmarks.first().id
-        viewModel.deleteStaticBookmark(id)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.bookmarks.isEmpty(),
-            "Static bookmark should be removed from the list (Requirement 3.17)")
-        assertEquals(id, fakeRepo.deleteStaticCalledWith,
-            "deleteStatic should be called with the correct id")
-    }
-
-    @Test
-    fun `deleteStaticBookmark only removes the targeted entry`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 5, name = "Keep")
-        viewModel.addStaticBookmark(page = 10, name = "Delete")
-        advanceUntilIdle()
-
-        val targetId = viewModel.uiState.value.bookmarks
-            .first { it.name == "Delete" }.id
-        viewModel.deleteStaticBookmark(targetId)
-        advanceUntilIdle()
-
-        val remaining = viewModel.uiState.value.bookmarks
-        assertEquals(1, remaining.size)
-        assertEquals("Keep", remaining.first().name)
-    }
-
-    @Test
-    fun `deleteDynamicBookmark removes the dynamic entry (Req 3 18)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 50, name = "Dyn")
-        advanceUntilIdle()
-
-        viewModel.deleteDynamicBookmark()
-        advanceUntilIdle()
-
-        val dynamicEntries = viewModel.uiState.value.bookmarks.filter { it.type == BookmarkType.DYNAMIC }
-        assertTrue(dynamicEntries.isEmpty(),
-            "Dynamic bookmark should be removed (Requirement 3.18)")
-        assertTrue(fakeRepo.deleteDynamicCalled,
-            "deleteDynamic should have been called on the repository")
-    }
-
-    @Test
-    fun `deleteTilawahBookmark removes the tilawah entry (Req 3 19)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.setTilawahBookmark(page = 300, name = "Til")
-        advanceUntilIdle()
-
-        viewModel.deleteTilawahBookmark()
-        advanceUntilIdle()
-
-        val tilawahEntries = viewModel.uiState.value.bookmarks.filter { it.type == BookmarkType.TILAWAH }
-        assertTrue(tilawahEntries.isEmpty(),
-            "Tilawah bookmark should be removed (Requirement 3.19)")
-        assertTrue(fakeRepo.deleteTilawahCalled,
-            "deleteTilawah should have been called on the repository")
-    }
-
-    @Test
-    fun `deleteTilawahBookmark leaves static and dynamic bookmarks intact (Req 3 19)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "S")
-        viewModel.setDynamicBookmark(page = 2, name = "D")
-        viewModel.setTilawahBookmark(page = 3, name = "T")
-        advanceUntilIdle()
-
-        viewModel.deleteTilawahBookmark()
-        advanceUntilIdle()
-
-        val remaining = viewModel.uiState.value.bookmarks
-        assertEquals(2, remaining.size)
-        assertTrue(remaining.any { it.type == BookmarkType.STATIC })
-        assertTrue(remaining.any { it.type == BookmarkType.DYNAMIC })
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // 10. Navigation (Requirement 3.15)
-    // ─────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun `navigateToBookmark emits the bookmark page (Req 3 15)`() = runTest {
-        viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 42, name = "Bookmark")
-        advanceUntilIdle()
-
-        val entry = viewModel.uiState.value.bookmarks.first()
+        val entry = viewModel.uiState.value.userBookmarks.first()
         viewModel.navigateToBookmark(entry)
 
-        assertEquals(42, viewModel.navigateToPage.value,
-            "navigateToPage should emit the bookmark's page (Requirement 3.15)")
+        assertEquals(42, viewModel.navigateToPage.value)
     }
 
     @Test
-    fun `navigateToBookmark works for dynamic and tilawah entries`() = runTest {
+    fun `navigateToBookmark works for Tilawah entry`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 77, name = "Dyn")
-        viewModel.setTilawahBookmark(page = 200, name = "Til")
+        viewModel.setTilawahBookmark(page = 200)
         advanceUntilIdle()
 
-        val dynamicEntry = viewModel.uiState.value.bookmarks.first { it.type == BookmarkType.DYNAMIC }
-        viewModel.navigateToBookmark(dynamicEntry)
-        assertEquals(77, viewModel.navigateToPage.value)
-
-        val tilawahEntry = viewModel.uiState.value.bookmarks.first { it.type == BookmarkType.TILAWAH }
-        viewModel.navigateToBookmark(tilawahEntry)
+        val tilawah = viewModel.uiState.value.tilawah!!
+        viewModel.navigateToBookmark(tilawah)
         assertEquals(200, viewModel.navigateToPage.value)
     }
 
     @Test
     fun `onNavigationHandled resets navigateToPage to null`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 10, name = "Nav")
+        viewModel.addUserBookmark(page = 10, name = "Nav")
         advanceUntilIdle()
 
-        val entry = viewModel.uiState.value.bookmarks.first()
+        val entry = viewModel.uiState.value.userBookmarks.first()
         viewModel.navigateToBookmark(entry)
         assertNotNull(viewModel.navigateToPage.value)
 
         viewModel.onNavigationHandled()
-        assertNull(viewModel.navigateToPage.value,
-            "navigateToPage should be null after onNavigationHandled")
+        assertNull(viewModel.navigateToPage.value)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 11. No-bookmarks message scenario (Requirement 3.14)
+    // 7. isPageBookmarked
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `isEmpty returns true after deleting all bookmarks`() = runTest {
+    fun `isPageBookmarked returns true for Tilawah page`() = runTest {
         viewModel = buildViewModel()
-        viewModel.addStaticBookmark(page = 1, name = "Only")
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.isEmpty)
-
-        val id = viewModel.uiState.value.bookmarks.first().id
-        viewModel.deleteStaticBookmark(id)
+        viewModel.setTilawahBookmark(page = 77)
         advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value.isEmpty,
-            "isEmpty should be true after all bookmarks are deleted (Requirement 3.14)")
+        assertTrue(viewModel.isPageBookmarked(77))
     }
 
     @Test
-    fun `isEmpty returns true after dynamic and tilawah are deleted`() = runTest {
+    fun `isPageBookmarked returns true for User bookmark page`() = runTest {
         viewModel = buildViewModel()
-        viewModel.setDynamicBookmark(page = 5, name = "D")
-        viewModel.setTilawahBookmark(page = 10, name = "T")
+        viewModel.addUserBookmark(page = 55)
         advanceUntilIdle()
 
-        viewModel.deleteDynamicBookmark()
-        viewModel.deleteTilawahBookmark()
+        assertTrue(viewModel.isPageBookmarked(55))
+    }
+
+    @Test
+    fun `isPageBookmarked returns false for unmarked page`() = runTest {
+        viewModel = buildViewModel()
         advanceUntilIdle()
 
-        assertTrue(viewModel.uiState.value.isEmpty)
+        assertFalse(viewModel.isPageBookmarked(200))
     }
 }
