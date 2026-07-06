@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.changedToUp
@@ -150,6 +152,17 @@ fun ReaderScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
+    
+    // Detect system dark theme
+    val isSystemDarkTheme = isSystemInDarkTheme()
+    
+    // Tint color for icons: white when system is in dark theme
+    val iconTintColor = if (isSystemDarkTheme) Color.White else Color.Unspecified
+    val iconColorFilter = if (isSystemDarkTheme) {
+        ColorFilter.tint(Color.White)
+    } else {
+        null
+    }
 
     // ── Load bookmark and star images ─────────────────────────────────────────
     val starFilledBitmap = remember {
@@ -310,14 +323,16 @@ fun ReaderScreen(
                                 bitmap = starFilledBitmap,
                                 contentDescription = "Favorites (filled)",
                                 modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit
+                                contentScale = ContentScale.Fit,
+                                colorFilter = iconColorFilter
                             )
                         } else if (!isPageFavorited && starHollowBitmap != null) {
                             Image(
                                 bitmap = starHollowBitmap,
                                 contentDescription = "Favorites (hollow)",
                                 modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit
+                                contentScale = ContentScale.Fit,
+                                colorFilter = iconColorFilter
                             )
                         }
                     }
@@ -329,14 +344,16 @@ fun ReaderScreen(
                                 bitmap = bookmarkFilledBitmap,
                                 contentDescription = "Set reading bookmark (filled)",
                                 modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit
+                                contentScale = ContentScale.Fit,
+                                colorFilter = iconColorFilter
                             )
                         } else if (!isPageBookmarked && bookmarkHollowBitmap != null) {
                             Image(
                                 bitmap = bookmarkHollowBitmap,
                                 contentDescription = "Set reading bookmark (hollow)",
                                 modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit
+                                contentScale = ContentScale.Fit,
+                                colorFilter = iconColorFilter
                             )
                         }
                     }
