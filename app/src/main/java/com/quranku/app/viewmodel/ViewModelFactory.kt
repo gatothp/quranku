@@ -61,6 +61,12 @@ class ViewModelFactory(
                 favoritesRepository = app.favoritesRepository
             ) as T
 
+        modelClass.isAssignableFrom(LongPressAyatViewModel::class.java) ->
+            LongPressAyatViewModel(
+                bboxRepository      = app.bboxRepository,
+                favoritesRepository = app.favoritesRepository
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

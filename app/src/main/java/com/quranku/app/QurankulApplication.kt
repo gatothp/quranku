@@ -3,6 +3,7 @@ package com.quranku.app
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
 import com.quranku.app.data.FavoritesRepositoryImpl
 import com.quranku.app.data.PageImageRepositoryImpl
@@ -11,6 +12,7 @@ import com.quranku.app.data.ReadingStatsRepositoryImpl
 import com.quranku.app.data.TranslationRepositoryImpl
 import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
+import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.BookmarkRepository
 import com.quranku.app.domain.repository.FavoritesRepository
 import com.quranku.app.domain.repository.PageImageRepository
@@ -136,5 +138,13 @@ class QurankulApplication : Application() {
         FavoritesRepositoryImpl(
             dao = database.favoritesDao()
         )
+    }
+
+    /**
+     * Bounding-box data for ayat long-press hit-testing. Lazily loaded from assets.
+     * Requirements: 1.3
+     */
+    val bboxRepository: BboxRepository by lazy {
+        BboxRepositoryImpl(context = this)
     }
 }

@@ -7,6 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,11 +80,16 @@ import com.quranku.app.domain.model.BoundaryHint
 import com.quranku.app.domain.model.JuzInfo
 import com.quranku.app.domain.model.SuratInfo
 import com.quranku.app.ui.theme.DarkReadingMode
+import com.quranku.app.viewmodel.AyatContextMenuState
+import com.quranku.app.viewmodel.FavoriteActionResult
+import com.quranku.app.viewmodel.LongPressAyatViewModel
 import com.quranku.app.viewmodel.PageTranslationUiState
 import com.quranku.app.viewmodel.ReaderViewModel
 import com.quranku.app.viewmodel.SwipeDirection
 import com.quranku.app.viewmodel.TranslationViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Main reader screen composable.
@@ -145,6 +157,8 @@ fun ReaderScreen(
     onAddFavoriteError: (String) -> Unit = {},
     favoritesAddError: Boolean = false,
     onClearFavoritesError: () -> Unit = {},
+    longPressAyatViewModel: LongPressAyatViewModel? = null,
+    onAyatTranslationRequest: (surat: Int, ayat: Int) -> Unit = { _, _ -> },
 ) {
     val uiState by readerViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -204,6 +218,12 @@ fun ReaderScreen(
 
     // ── Top bar visibility (toggles on content tap) ───────────────────────────
     var topBarVisible by remember { mutableStateOf(true) }
+
+    // ── Long-press: track Image composable layout for coordinate mapping ──────────
+    var imageLayoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    // Context menu state from LongPressAyatViewModel
+    val menuState by (longPressAyatViewModel?.menuState ?: MutableStateFlow<AyatContextMenuState>(AyatContextMenuState.Hidden)).collectAsStateWithLifecycle()
 
     // ── Immersive mode: hide/show system bars in sync with top bar ────────────
     val view = LocalView.current
@@ -374,49 +394,72 @@ fun ReaderScreen(
         }
     ) { innerPadding ->
 
+        // ── Dismiss context menu when page changes ───────────────────────────────
+        LaunchedEffect(page) {
+            longPressAyatViewModel?.onDismiss()
+        }
+
         // ── Full-bleed page viewer ────────────────────────────────────────────
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(pageBackground)
-                // Observe all gestures WITHOUT consuming any events, so the inner
-                // verticalScroll container always receives every event unobstructed.
+                // Combined gesture detection: tap, swipe, and long-press
                 // Classification at finger-up:
-                //   totalX and totalY both < 10dp  → tap  → toggle top bar
+                //   totalX and totalY both < 10dp  → tap  → toggle top bar (unless long-press fired)
                 //   abs(totalX) >= 40dp             → horizontal swipe → change page
-                //   otherwise                       → do nothing (vertical scroll handled
-                //                                     by the inner scroll container)
-                .pointerInput(Unit) {
+                //   otherwise                       → do nothing (vertical scroll handled by inner container)
+                .pointerInput(page) {
                     val tapMaxPx   = 10.dp.toPx()
                     val swipeMinPx = 40.dp.toPx()
+                    detectTapGestures(
+                        onLongPress = { offsetInBox ->
+                            // Long-press detected; show context menu
+                            val coords = imageLayoutCoords ?: return@detectTapGestures
+                            val imageTopLeft = coords.positionInRoot()
+                            val touchRelativeToImage = Offset(
+                                offsetInBox.x - imageTopLeft.x,
+                                offsetInBox.y - imageTopLeft.y
+                            )
+                            longPressAyatViewModel?.onLongPress(
+                                page = page,
+                                touchOffset = touchRelativeToImage,
+                                renderedImageSize = coords.size,
+                                renderedImageOffset = IntOffset(
+                                    imageTopLeft.x.roundToInt(),
+                                    imageTopLeft.y.roundToInt()
+                                ),
+                                screenPosition = offsetInBox
+                            )
+                        },
+                        onTap = {
+                            // Quick tap detected (no long-press): toggle top bar
+                            topBarVisible = !topBarVisible
+                        }
+                    )
+                }
+                // ── Swipe and extended gesture handling ────────────────────────────
+                .pointerInput(page) {
+                    val swipeMinPx = 40.dp.toPx()
                     awaitEachGesture {
-                        // requireUnconsumed = false so we still see DOWN even when a
-                        // child already consumed it (e.g. the scroll container)
+                        // Detect swipe gestures
                         awaitFirstDown(requireUnconsumed = false)
                         var totalX = 0f
                         var totalY = 0f
                         while (true) {
-                            // Pass = observe without claiming ownership
-                            val event  = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                            val event = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
                             val change = event.changes.firstOrNull() ?: break
                             totalX += change.position.x - change.previousPosition.x
                             totalY += change.position.y - change.previousPosition.y
                             if (change.changedToUp()) {
                                 val absX = kotlin.math.abs(totalX)
                                 val absY = kotlin.math.abs(totalY)
-                                when {
-                                    absX < tapMaxPx && absY < tapMaxPx -> {
-                                        // Tap — toggle the top bar
-                                        topBarVisible = !topBarVisible
-                                    }
-                                    absX >= swipeMinPx && absX > absY -> {
-                                        // Horizontal swipe — change page, never toggle bar
-                                        val direction = if (totalX > 0f) SwipeDirection.NEXT
-                                                        else SwipeDirection.PREVIOUS
-                                        readerViewModel.onSwipe(direction, absX, density)
-                                    }
-                                    // else: vertical drag or small movement — ignore
+                                if (absX >= swipeMinPx && absX > absY) {
+                                    // Horizontal swipe — change page
+                                    val direction = if (totalX > 0f) SwipeDirection.NEXT
+                                                    else SwipeDirection.PREVIOUS
+                                    readerViewModel.onSwipe(direction, absX, density)
                                 }
                                 break
                             }
@@ -456,7 +499,9 @@ fun ReaderScreen(
                                     contentDescription = pageDesc,
                                     contentScale = ContentScale.FillWidth,
                                     colorFilter = colorFilter,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onGloballyPositioned { coords -> imageLayoutCoords = coords }
                                 )
                             }
                         } else {
@@ -466,7 +511,9 @@ fun ReaderScreen(
                                 contentDescription = pageDesc,
                                 contentScale = ContentScale.Fit,
                                 colorFilter = colorFilter,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords -> imageLayoutCoords = coords }
                             )
                         }
                     }
@@ -489,6 +536,38 @@ fun ReaderScreen(
                         )
                     }
                 }
+            }
+
+            // ── Ayat context menu overlay ─────────────────────────────────────────
+            val currentMenuState = menuState
+            if (currentMenuState is AyatContextMenuState.Visible) {
+                AyatContextMenu(
+                    state = currentMenuState,
+                    starFilledBitmap = starFilledBitmap,
+                    starHollowBitmap = starHollowBitmap,
+                    onTranslation = {
+                        longPressAyatViewModel?.onTranslationAction { s, a ->
+                            onAyatTranslationRequest(s, a)
+                        }
+                    },
+                    onFavorite = {
+                        longPressAyatViewModel?.onFavoriteAction { result ->
+                            scope.launch {
+                                when (result) {
+                                    FavoriteActionResult.Added ->
+                                        snackbarHostState.showSnackbar("Ayat added to favorites.")
+                                    FavoriteActionResult.Removed ->
+                                        snackbarHostState.showSnackbar("Ayat removed from favorites.")
+                                    FavoriteActionResult.Error ->
+                                        snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        longPressAyatViewModel?.onDismiss()
+                    }
+                )
             }
         }
     }

@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.FavoriteEntry
 import com.quranku.app.viewmodel.FavoritesViewModel
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ private const val MAX_FAVORITE_NAME_LENGTH = 50
  *
  * @param viewModel The [FavoritesViewModel] that manages state and CRUD operations.
  * @param onNavigate Callback invoked when the user taps a favorite to navigate to
- *                   that page in the reader. Called with the page number.
+ *                   that ayat in the reader. Called with an [AyatRef].
  * @param onDismiss Callback invoked when the user dismisses the screen (back button).
  *
  * Requirements: 2.1, 3.1, 3.2, 3.3
@@ -78,19 +79,19 @@ private const val MAX_FAVORITE_NAME_LENGTH = 50
 @Composable
 fun FavoritesScreen(
     viewModel: FavoritesViewModel,
-    onNavigate: (page: Int) -> Unit,
+    onNavigate: (ayatRef: AyatRef) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // Collect state from ViewModel using collectAsState()
     // Requirement: 2.1, 3.1, 3.2, 3.3
     val favoritesUiState by viewModel.uiState.collectAsState()
-    val navigateToPage by viewModel.navigateToPage.collectAsState()
+    val navigateToAyat by viewModel.navigateToAyat.collectAsState()
 
     // Handle one-shot navigation event (Requirement 3.1, 3.2, 3.3)
-    LaunchedEffect(navigateToPage) {
-        navigateToPage?.let { page ->
+    LaunchedEffect(navigateToAyat) {
+        navigateToAyat?.let { ref ->
             viewModel.onNavigationHandled()
-            onNavigate(page)
+            onNavigate(ref)
         }
     }
 
@@ -253,7 +254,7 @@ private fun FavoriteListRow(
         headlineContent = { Text(entry.name) },
         supportingContent = {
             Text(
-                text = "Page ${entry.page}",
+                text = "Surat ${entry.surat}, Ayat ${entry.ayat}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -261,7 +262,7 @@ private fun FavoriteListRow(
         leadingContent = {
             Icon(
                 imageVector = Icons.Outlined.Star,
-                contentDescription = "Favorite at page ${entry.page}",
+                contentDescription = "Favorite: Surat ${entry.surat}, Ayat ${entry.ayat}",
                 tint = MaterialTheme.colorScheme.primary
             )
         },

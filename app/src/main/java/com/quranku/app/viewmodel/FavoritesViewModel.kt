@@ -2,6 +2,7 @@ package com.quranku.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.FavoriteAddResult
 import com.quranku.app.domain.model.FavoriteDeleteResult
 import com.quranku.app.domain.model.FavoriteEntry
@@ -20,11 +21,11 @@ import kotlinx.coroutines.launch
  * ViewModel for the Favorites feature.
  *
  * Manages FavoritesUiState with StateFlow, coordinates CRUD operations via
- * FavoritesRepository, and emits one-shot navigation events for page selection.
+ * FavoritesRepository, and emits one-shot navigation events for ayat selection.
  *
  * **Navigation**: When the reader taps a favorite entry, [navigateToFavorite] emits
- * the page number via [navigateToPage] so the host can forward it to
- * [ReaderViewModel.requestPage] (Requirement 3 AC 1, 2, 3).
+ * the surat/ayat reference via [navigateToAyat] so the host can forward it to
+ * [ReaderViewModel.requestAyat] (Requirement 3 AC 1, 2, 3).
  *
  * Requirements: 1, 2, 3, 4, 5, 6, 7
  */
@@ -42,11 +43,11 @@ class FavoritesViewModel(
 
     /**
      * One-shot navigation event: non-null when the reader selected a favorite and
-     * should navigate to ReaderScreen at that page.
+     * should navigate to ReaderScreen at that surat/ayat.
      * Requirement 3 (AC 1, 2)
      */
-    private val _navigateToPage = MutableStateFlow<Int?>(null)
-    val navigateToPage: StateFlow<Int?> = _navigateToPage.asStateFlow()
+    private val _navigateToAyat = MutableStateFlow<AyatRef?>(null)
+    val navigateToAyat: StateFlow<AyatRef?> = _navigateToAyat.asStateFlow()
 
     // ── Initialization ────────────────────────────────────────────────────────
 
@@ -66,26 +67,25 @@ class FavoritesViewModel(
     // ── CRUD Operations ──────────────────────────────────────────────────────
 
     /**
-     * Adds a new favorite for [page] with the supplied [name].
+     * Adds a new favorite for [surat]/[ayat] with the supplied [name].
      * Called from ReaderScreen (star button) or manually from FavoritesScreen.
      *
-     * On [AddResult.Added] the list updates reactively via the repository Flow.
-     * On [AddResult.InvalidPage] or [AddResult.DatabaseError], sets addError = true
+     * On [FavoriteAddResult.Added] the list updates reactively via the repository Flow.
+     * On [FavoriteAddResult.InvalidAyat] or [FavoriteAddResult.DatabaseError], sets addError = true
      * so the UI displays: "Could not save favorite. Please try again."
      * (Requirement 1 AC 7, 8).
      *
      * Requirement 1 (AC 1–8), 7 (AC 5)
      */
-    fun addFavorite(page: Int, name: String? = null) {
+    fun addFavorite(surat: Int, ayat: Int, name: String? = null) {
         viewModelScope.launch {
-            val result = favoritesRepository.add(page, name)
+            val result = favoritesRepository.add(surat, ayat, name)
             when (result) {
                 is FavoriteAddResult.Added -> {
                     _uiState.update { it.copy(addError = false) }
-                    // On star button from ReaderScreen, show confirmation.
-                    _uiState.update { it.copy(successMessage = "Page ${result.entry.page} added to favorites") }
+                    _uiState.update { it.copy(successMessage = "Surat $surat, Ayat $ayat added to favorites") }
                 }
-                is FavoriteAddResult.InvalidPage, is FavoriteAddResult.DatabaseError -> {
+                is FavoriteAddResult.InvalidAyat, is FavoriteAddResult.DatabaseError -> {
                     _uiState.update { it.copy(addError = true) }
                 }
             }
@@ -120,8 +120,8 @@ class FavoritesViewModel(
      * Renames the favorite identified by [id] with the supplied [name].
      * Called when the reader submits the rename input field.
      *
-     * On [RenameResult.Renamed] the list updates reactively.
-     * On [RenameResult.TooLong] sets nameTooLong = true so the UI displays
+     * On [FavoriteRenameResult.Renamed] the list updates reactively.
+     * On [FavoriteRenameResult.TooLong] sets nameTooLong = true so the UI displays
      * the inline error: "Name must be 50 characters or fewer." (Requirement 5 AC 6).
      *
      * Requirement 5 (AC 2, 3, 5, 6)
@@ -147,22 +147,19 @@ class FavoritesViewModel(
 
     /**
      * Called when the reader taps a favorite entry in the list.
-     * Emits the page number via [navigateToPage] so the host can forward it to
-     * [ReaderViewModel.requestPage] and navigate to ReaderScreen (Requirement 3 AC 1, 2, 3).
+     * Emits the surat/ayat reference via [navigateToAyat] so the host can forward it to
+     * [ReaderViewModel.requestAyat] and navigate to ReaderScreen (Requirement 3 AC 1, 2, 3).
      */
     fun navigateToFavorite(entry: FavoriteEntry) {
-        // Validate page is in range 1–604 before emitting (Requirement 3 AC 5).
-        if (entry.page in 1..604) {
-            _navigateToPage.value = entry.page
-        }
+        _navigateToAyat.value = AyatRef(entry.surat, entry.ayat)
     }
 
     /**
-     * Resets the [navigateToPage] one-shot event after the consumer has handled it.
+     * Resets the [navigateToAyat] one-shot event after the consumer has handled it.
      * Should be called immediately after the navigation was triggered.
      */
     fun onNavigationHandled() {
-        _navigateToPage.value = null
+        _navigateToAyat.value = null
     }
 
     // ── Error Dismissal ────────────────────────────────────────────────────────
@@ -195,13 +192,13 @@ class FavoritesViewModel(
         _uiState.update { it.copy(successMessage = null) }
     }
 
-    // ── Check if page is favorited ─────────────────────────────────────────────
+    // ── Check if ayat is favorited ─────────────────────────────────────────────
 
     /**
-     * Checks if the given [page] is already in the favorites list.
-     * Returns true if at least one favorite entry matches this page number.
+     * Checks if the given [surat]/[ayat] is already in the favorites list.
+     * Returns true if at least one favorite entry matches this surat and ayat number.
      */
-    fun isPageFavorited(page: Int): Boolean {
-        return _uiState.value.favorites.any { it.page == page }
+    fun isAyatFavorited(surat: Int, ayat: Int): Boolean {
+        return _uiState.value.favorites.any { it.surat == surat && it.ayat == ayat }
     }
 }

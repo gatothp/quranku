@@ -129,6 +129,7 @@ abstract class GenerateQuranIndexTask : DefaultTask() {
             }
 
             // ── "Quran Pages" sheet ──────────────────────────────────────────
+            // Column layout: A=No Surat, B=Nama Surat, C=Ayat Mulai, D=Ayat Akhir, E=Halaman
             val quranSheet   = getSheet("Quran Pages")
             val quranStart   = if (isHeaderRow(quranSheet)) 1 else 0
             val quranLastRow = lastRowNum(quranSheet)
@@ -136,14 +137,14 @@ abstract class GenerateQuranIndexTask : DefaultTask() {
             for (rowIdx in quranStart..quranLastRow) {
                 val row = getRow(quranSheet, rowIdx) ?: continue
 
-                val suratNameCell = getCell(row, 0) ?: continue
+                val suratNameCell = getCell(row, 1) ?: continue  // col B = Nama Surat
                 if (getCellType(suratNameCell) != stringCellType) continue
                 val suratName = getStringValue(suratNameCell).trim()
                 if (suratName.isEmpty()) continue
 
-                val startAyat = cellToInt(getCell(row, 1)) ?: continue
-                val endAyat   = cellToInt(getCell(row, 2)) ?: continue
-                val page      = cellToInt(getCell(row, 3)) ?: continue
+                val startAyat = cellToInt(getCell(row, 2)) ?: continue  // col C = Ayat Mulai
+                val endAyat   = cellToInt(getCell(row, 3)) ?: continue  // col D = Ayat Akhir
+                val page      = cellToInt(getCell(row, 4)) ?: continue  // col E = Halaman
 
                 suratOrder.add(suratName)
                 suratRows.add(SuratRow(suratName, startAyat, endAyat, page))

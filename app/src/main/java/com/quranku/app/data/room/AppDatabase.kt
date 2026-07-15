@@ -17,6 +17,8 @@ import androidx.room.RoomDatabase
  *  - 2: added bookmark tables (static_bookmarks, dynamic_bookmark, tilawah_bookmark)
  *  - 3: removed static_bookmarks and dynamic_bookmark; replaced with user_bookmarks;
  *       added created_at column to tilawah_bookmark table
+ *  - 4: minor schema fix
+ *  - 5: replaced `page` column with `surat`+`ayat` in favorites table (ayat-level favorites)
  *
  * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
@@ -27,7 +29,7 @@ import androidx.room.RoomDatabase
         UserBookmarkEntity::class,
         FavoriteEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
