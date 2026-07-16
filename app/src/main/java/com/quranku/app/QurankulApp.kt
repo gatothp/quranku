@@ -370,6 +370,7 @@ fun QurankulApp() {
                     translationVm.loadSingleAyat(surat, ayat)
                     showSingleAyatSheet = true
                 },
+                bboxRepository         = app.bboxRepository,
             )
         }
 

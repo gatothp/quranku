@@ -76,9 +76,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import com.quranku.app.domain.model.AyatBbox
 import com.quranku.app.domain.model.BoundaryHint
+import com.quranku.app.domain.model.ImageRenderParams
 import com.quranku.app.domain.model.JuzInfo
 import com.quranku.app.domain.model.SuratInfo
+import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.ui.theme.DarkReadingMode
 import com.quranku.app.viewmodel.AyatContextMenuState
 import com.quranku.app.viewmodel.FavoriteActionResult
@@ -159,6 +167,7 @@ fun ReaderScreen(
     onClearFavoritesError: () -> Unit = {},
     longPressAyatViewModel: LongPressAyatViewModel? = null,
     onAyatTranslationRequest: (surat: Int, ayat: Int) -> Unit = { _, _ -> },
+    bboxRepository: BboxRepository? = null,
 ) {
     val uiState by readerViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -221,6 +230,13 @@ fun ReaderScreen(
 
     // ── Long-press: track Image composable layout for coordinate mapping ──────────
     var imageLayoutCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Landscape scroll offset in pixels — must be added to touch Y before hit-testing
+    var landscapeScrollOffsetPx by remember { mutableStateOf(0) }
+
+    // Precomputed rendering parameters derived from imageLayoutCoords + bitmap aspect ratio.
+    // Updated whenever the image layout changes. Used by both the hit-test and the overlay
+    // so they always use the exact same scale/offset values.
+    var imageRenderParams by remember { mutableStateOf<ImageRenderParams?>(null) }
 
     // Context menu state from LongPressAyatViewModel
     val menuState by (longPressAyatViewModel?.menuState ?: MutableStateFlow<AyatContextMenuState>(AyatContextMenuState.Hidden)).collectAsStateWithLifecycle()
@@ -406,60 +422,66 @@ fun ReaderScreen(
                 .padding(innerPadding)
                 .background(pageBackground)
                 // Combined gesture detection: tap, swipe, and long-press
-                // Classification at finger-up:
-                //   totalX and totalY both < 10dp  → tap  → toggle top bar (unless long-press fired)
-                //   abs(totalX) >= 40dp             → horizontal swipe → change page
-                //   otherwise                       → do nothing (vertical scroll handled by inner container)
-                .pointerInput(page) {
-                    val tapMaxPx   = 10.dp.toPx()
-                    val swipeMinPx = 40.dp.toPx()
-                    detectTapGestures(
-                        onLongPress = { offsetInBox ->
-                            // Long-press detected; show context menu
-                            val coords = imageLayoutCoords ?: return@detectTapGestures
-                            val imageTopLeft = coords.positionInRoot()
-                            val touchRelativeToImage = Offset(
-                                offsetInBox.x - imageTopLeft.x,
-                                offsetInBox.y - imageTopLeft.y
-                            )
-                            longPressAyatViewModel?.onLongPress(
-                                page = page,
-                                touchOffset = touchRelativeToImage,
-                                renderedImageSize = coords.size,
-                                renderedImageOffset = IntOffset(
-                                    imageTopLeft.x.roundToInt(),
-                                    imageTopLeft.y.roundToInt()
-                                ),
-                                screenPosition = offsetInBox
-                            )
-                        },
-                        onTap = {
-                            // Quick tap detected (no long-press): toggle top bar
-                            topBarVisible = !topBarVisible
-                        }
-                    )
-                }
-                // ── Swipe and extended gesture handling ────────────────────────────
+                // All in one pointerInput to avoid event consumption conflicts
                 .pointerInput(page) {
                     val swipeMinPx = 40.dp.toPx()
+                    val longPressDurationMs = 500L
+                    
                     awaitEachGesture {
-                        // Detect swipe gestures
-                        awaitFirstDown(requireUnconsumed = false)
+                        val downEvent = awaitFirstDown(requireUnconsumed = false)
+                        val downTime = System.currentTimeMillis()
+                        var longPressProcessed = false
                         var totalX = 0f
                         var totalY = 0f
+                        var lastX = downEvent.position.x
+                        var lastY = downEvent.position.y
+                        
                         while (true) {
-                            val event = awaitPointerEvent(pass = androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                            val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull() ?: break
-                            totalX += change.position.x - change.previousPosition.x
-                            totalY += change.position.y - change.previousPosition.y
+                            
+                            totalX += change.position.x - lastX
+                            totalY += change.position.y - lastY
+                            lastX = change.position.x
+                            lastY = change.position.y
+                            
+                            val absX = kotlin.math.abs(totalX)
+                            val absY = kotlin.math.abs(totalY)
+                            val elapsedMs = System.currentTimeMillis() - downTime
+                            
+                            // Check for long-press if not already processed and within threshold
+                            if (!longPressProcessed && absX < swipeMinPx && absY < swipeMinPx && elapsedMs >= longPressDurationMs) {
+                                longPressProcessed = true
+                                val params = imageRenderParams
+                                if (params != null && longPressAyatViewModel != null) {
+                                    val offsetInBox = change.position
+                                    val scrollAdjustedOffset = if (isLandscape) {
+                                        androidx.compose.ui.geometry.Offset(
+                                            offsetInBox.x,
+                                            offsetInBox.y + landscapeScrollOffsetPx
+                                        )
+                                    } else {
+                                        offsetInBox
+                                    }
+                                    longPressAyatViewModel.onLongPress(
+                                        page = page,
+                                        touchOffset = scrollAdjustedOffset,
+                                        renderParams = params,
+                                        screenPosition = offsetInBox
+                                    )
+                                }
+                            }
+                            
                             if (change.changedToUp()) {
-                                val absX = kotlin.math.abs(totalX)
-                                val absY = kotlin.math.abs(totalY)
+                                // Finger lifted - classify the gesture
                                 if (absX >= swipeMinPx && absX > absY) {
                                     // Horizontal swipe — change page
                                     val direction = if (totalX > 0f) SwipeDirection.NEXT
                                                     else SwipeDirection.PREVIOUS
                                     readerViewModel.onSwipe(direction, absX, density)
+                                } else if (!longPressProcessed && absX < swipeMinPx && absY < swipeMinPx) {
+                                    // Tap detected (no long-press)
+                                    topBarVisible = !topBarVisible
                                 }
                                 break
                             }
@@ -484,37 +506,135 @@ fun ReaderScreen(
                             // Landscape: full screen width, vertically scrollable (Requirement 10.2)
                             val scrollState = rememberScrollState()
                             
+                            // ── Track scroll offset for hit-test coordinate adjustment ────
+                            LaunchedEffect(scrollState.value) {
+                                landscapeScrollOffsetPx = scrollState.value
+                            }
+                            
                             // ── Scroll to top when page changes ───────────────────────
                             LaunchedEffect(page) {
                                 scrollState.scrollTo(0)
                             }
-                            
+
+                            val bboxesForPage = bboxRepository?.bboxesForPage(page) ?: emptyList()
+                            val density = LocalDensity.current
+                            // BboxOverlayPainter draws rectangles inside the bitmap's own
+                            // coordinate space — no external scale/offset computation needed.
+                            val painter = remember(loadedBitmap, bboxesForPage) {
+                                BboxOverlayPainter(loadedBitmap, bboxesForPage)
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .verticalScroll(scrollState)
                             ) {
                                 Image(
-                                    painter = BitmapPainter(loadedBitmap),
+                                    painter = painter,
                                     contentDescription = pageDesc,
                                     contentScale = ContentScale.FillWidth,
                                     colorFilter = colorFilter,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .onGloballyPositioned { coords -> imageLayoutCoords = coords }
+                                        .onGloballyPositioned { coords ->
+                                            imageLayoutCoords = coords
+                                            val slotW = coords.size.width.toFloat()
+                                            val bitmapW = loadedBitmap.width.toFloat()
+                                            val origW = LongPressAyatViewModel.ORIGINAL_IMAGE_WIDTH
+                                            // Uniform scale: FillWidth scales by X axis.
+                                            // origH_eff = bitmapH * (origW/bitmapW) makes scaleX==scaleY.
+                                            val scale = slotW / bitmapW * (bitmapW / origW)  // = slotW / origW
+                                            imageRenderParams = ImageRenderParams(scale, scale, 0f, 0f, slotW, coords.size.height.toFloat())
+                                        }
                                 )
+                                // Text labels positioned in screen pixels relative to Box top-left
+                                // Apply scroll offset to Y coordinate for correct positioning in scrollable container
+                                val params = imageRenderParams
+                                if (BboxOverlayPainter.DEBUG_SHOW_BBOXES && params != null && bboxesForPage.isNotEmpty()) {
+                                    bboxesForPage.forEach { bbox ->
+                                        val leftPx = params.offsetX + bbox.x * params.scaleX
+                                        val topPx  = params.offsetY + bbox.y * params.scaleY
+                                        Text(
+                                            text = "${bbox.surat}:${bbox.ayat}",
+                                            color = Color.Red,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                            ),
+                                            modifier = Modifier.absoluteOffset(
+                                                x = with(density) { leftPx.toDp() } + 1.dp,
+                                                y = with(density) { topPx.toDp()  } + 1.dp
+                                            )
+                                        )
+                                    }
+                                }
                             }
                         } else {
                             // Portrait: whole page fits within the screen (Requirement 10.1)
-                            Image(
-                                painter = BitmapPainter(loadedBitmap),
-                                contentDescription = pageDesc,
-                                contentScale = ContentScale.Fit,
-                                colorFilter = colorFilter,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .onGloballyPositioned { coords -> imageLayoutCoords = coords }
-                            )
+                            val bboxesForPage = bboxRepository?.bboxesForPage(page) ?: emptyList()
+                            val density = LocalDensity.current
+                            val painter = remember(loadedBitmap, bboxesForPage) {
+                                BboxOverlayPainter(loadedBitmap, bboxesForPage)
+                            }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Image(
+                                    painter = painter,
+                                    contentDescription = pageDesc,
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.TopStart,
+                                    colorFilter = colorFilter,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { coords ->
+                                            imageLayoutCoords = coords
+                                            val slotW = coords.size.width.toFloat()
+                                            val slotH = coords.size.height.toFloat()
+                                            val bitmapW = loadedBitmap.width.toFloat()
+                                            val bitmapH = loadedBitmap.height.toFloat()
+                                            val origW = LongPressAyatViewModel.ORIGINAL_IMAGE_WIDTH
+                                            // ContentScale.Fit scales uniformly by the constraining axis.
+                                            // Aspect ratios:
+                                            val slotAspect = slotW / slotH
+                                            val bitmapAspect = bitmapW / bitmapH
+                                            // Which axis constrains the fit?
+                                            val (renderedW, renderedH) = if (bitmapAspect >= slotAspect) {
+                                                // Bitmap is wider: constrained by slot width
+                                                val w = slotW
+                                                val h = w / bitmapAspect
+                                                w to h
+                                            } else {
+                                                // Bitmap is taller: constrained by slot height
+                                                val h = slotH
+                                                val w = h * bitmapAspect
+                                                w to h
+                                            }
+                                            // Scale from original bbox space to rendered screen space
+                                            val scale = renderedW / origW
+                                            // With TopStart alignment, image is at (0, 0) within the slot
+                                            imageRenderParams = ImageRenderParams(scale, scale, 0f, 0f, renderedW, renderedH)
+                                        }
+                                )
+                                // Text labels
+                                val params = imageRenderParams
+                                if (BboxOverlayPainter.DEBUG_SHOW_BBOXES && params != null && bboxesForPage.isNotEmpty()) {
+                                    bboxesForPage.forEach { bbox ->
+                                        val leftPx = params.offsetX + bbox.x * params.scaleX
+                                        val topPx  = params.offsetY + bbox.y * params.scaleY
+                                        Text(
+                                            text = "${bbox.surat}:${bbox.ayat}",
+                                            color = Color.Red,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                            ),
+                                            modifier = Modifier.absoluteOffset(
+                                                x = with(density) { leftPx.toDp() } + 1.dp,
+                                                y = with(density) { topPx.toDp()  } + 1.dp
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -695,6 +815,72 @@ private fun InlinePageTranslation(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+// ── Ayat bounding-box overlay ─────────────────────────────────────────────────
+
+/**
+ * Overlays red-outlined rectangles and "surat:ayat" labels for each ayat bounding box.
+ *
+ * Bounding boxes are stored in original-image pixel space (1200 × 1754 px).
+ * [scaleX]/[scaleY] and [offsetX]/[offsetY] are precomputed from the Image composable's
+ * actual layout size and the bitmap's intrinsic dimensions, so the overlay aligns with
+ * the rendered Mushaf glyphs even when the bitmap aspect ratio differs from 1200×1754.
+ *
+ * @param bboxes   Bounding boxes for the current page in original-image pixel space.
+ * @param scaleX   Horizontal scale: bbox original-X → screen px.
+ * @param scaleY   Vertical scale: bbox original-Y → screen px.
+ * @param offsetX  X offset of image content within the overlay slot (letterbox left).
+ * @param offsetY  Y offset of image content within the overlay slot (letterbox top).
+ * @param modifier Should match the image slot size (e.g. fillMaxSize / matchParentSize).
+ */
+@Composable
+private fun AyatBboxOverlay(
+    bboxes: List<AyatBbox>,
+    scaleX: Float,
+    scaleY: Float,
+    offsetX: Float,
+    offsetY: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (bboxes.isEmpty()) return
+
+    val density = LocalDensity.current
+
+    Box(
+        modifier = modifier
+            .drawBehind {
+                bboxes.forEach { bbox ->
+                    val left   = offsetX + bbox.x             * scaleX
+                    val top    = offsetY + bbox.y             * scaleY
+                    val right  = offsetX + (bbox.x + bbox.width)  * scaleX
+                    val bottom = offsetY + (bbox.y + bbox.height) * scaleY
+                    drawRect(
+                        color   = Color.Red,
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        size    = androidx.compose.ui.geometry.Size(right - left, bottom - top),
+                        style   = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+                    )
+                }
+            }
+    ) {
+        bboxes.forEach { bbox ->
+            val leftPx = offsetX + bbox.x * scaleX
+            val topPx  = offsetY + bbox.y * scaleY
+            Text(
+                text = "${bbox.surat}:${bbox.ayat}",
+                color = Color.Red,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                ),
+                modifier = Modifier.absoluteOffset(
+                    x = with(density) { leftPx.toDp() } + 1.dp,
+                    y = with(density) { topPx.toDp()  } + 1.dp
+                )
+            )
         }
     }
 }

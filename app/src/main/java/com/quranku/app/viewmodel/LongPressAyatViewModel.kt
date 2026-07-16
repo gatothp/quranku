@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.FavoriteAddResult
+import com.quranku.app.domain.model.ImageRenderParams
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.FavoritesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,42 @@ class LongPressAyatViewModel(
      *
      * Requirements: 3.1, 3.3, 4.1–4.6, 10.1
      */
+    fun onLongPress(
+        page: Int,
+        touchOffset: Offset,
+        renderParams: ImageRenderParams,
+        screenPosition: Offset = touchOffset
+    ) {
+        // Map touch (screen px, content-area-relative) → original bbox coordinate space.
+        // Inverse of overlay formula: origX = (screenX - offsetX) / scaleX
+        val origX = (touchOffset.x - renderParams.offsetX) / renderParams.scaleX
+        val origY = (touchOffset.y - renderParams.offsetY) / renderParams.scaleY
+
+        val bboxes = bboxRepository.bboxesForPage(page)
+        val hit = bboxes.firstOrNull { bbox ->
+            origX >= bbox.x && origX < bbox.x + bbox.width &&
+            origY >= bbox.y && origY < bbox.y + bbox.height
+        }
+
+        if (hit == null) {
+            _menuState.value = AyatContextMenuState.Hidden
+            return
+        }
+
+        viewModelScope.launch {
+            val favorited = try {
+                favoritesRepository.isFavorited(hit.surat, hit.ayat)
+            } catch (_: Exception) { false }
+            _menuState.value = AyatContextMenuState.Visible(
+                ayatRef          = AyatRef(hit.surat, hit.ayat),
+                screenPosition   = screenPosition,
+                isFavorited      = favorited,
+                suratDisplayName = "Surat ${hit.surat}"
+            )
+        }
+    }
+
+    /** Legacy overload kept for tests; uses the old single-scale mapping. */
     fun onLongPress(
         page: Int,
         touchOffset: Offset,
