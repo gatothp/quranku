@@ -14,15 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -113,7 +114,7 @@ fun BookmarkTopBarActions(
         enabled = !userLimitReached
     ) {
         Icon(
-            imageVector = if (userLimitReached) Icons.Outlined.Star else Icons.Outlined.Star,
+            imageVector = if (userLimitReached) Icons.Outlined.BookmarkBorder else Icons.Outlined.BookmarkBorder,
             contentDescription = if (userLimitReached)
                 "Bookmark limit reached"
             else
@@ -317,7 +318,7 @@ fun BookmarkChecklistSheet(
                     val isOnPage = entry.page == page
                     val icon = when (entry.type) {
                         BookmarkType.TILAWAH -> Icons.Filled.AutoStories
-                        BookmarkType.USER    -> Icons.Filled.Star
+                        BookmarkType.USER    -> Icons.Filled.Bookmark
                     }
                     val iconDesc = when (entry.type) {
                         BookmarkType.TILAWAH -> "Tilawah bookmark"
@@ -420,6 +421,10 @@ fun BookmarksListScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
+        // Alternating band colours
+        val bandEven = MaterialTheme.colorScheme.surface
+        val bandOdd  = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+
         if (uiState.isEmpty) {
             BookmarksEmptyState(
                 modifier = Modifier
@@ -432,12 +437,13 @@ fun BookmarksListScreen(
                 contentPadding = innerPadding,
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Tilawah section with add button
+                // Tilawah row — always index 0 → light grey band
                 item {
                     uiState.tilawah?.let { tilawah ->
                         Column(modifier = Modifier.fillMaxWidth()) {
                             BookmarkListRow(
                                 entry = tilawah,
+                                bandColor = bandOdd,
                                 onClick = {
                                     onNavigate(tilawah)
                                     onDismiss()
@@ -466,13 +472,15 @@ fun BookmarksListScreen(
                     }
                 }
 
-                // User bookmarks list
-                items(
+                // User bookmarks — continue alternating from index 1
+                itemsIndexed(
                     items = uiState.userBookmarks,
-                    key = { "user_${it.id}" }
-                ) { entry ->
+                    key = { _, entry -> "user_${entry.id}" }
+                ) { index, entry ->
+                    // index 0 here = overall list position 1 → white band
                     BookmarkListRow(
                         entry = entry,
+                        bandColor = if (index % 2 == 0) bandEven else bandOdd,
                         onClick = {
                             onNavigate(entry)
                             onDismiss()
@@ -499,6 +507,7 @@ fun BookmarksListScreen(
 @Composable
 private fun BookmarkListRow(
     entry: BookmarkEntry,
+    bandColor: Color,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: (() -> Unit)?,
@@ -511,7 +520,7 @@ private fun BookmarkListRow(
             "Tilawah progress · Page ${entry.page}"
         )
         BookmarkType.USER -> Pair(
-            Icons.Filled.Star,
+            Icons.Filled.Bookmark,
             "Page ${entry.page}"
         )
     }
@@ -568,6 +577,7 @@ private fun BookmarkListRow(
                 }
             }
         },
+        colors = ListItemDefaults.colors(containerColor = bandColor),
         modifier = Modifier.clickable { onClick() }
     )
 }

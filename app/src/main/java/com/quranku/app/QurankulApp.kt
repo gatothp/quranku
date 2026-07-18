@@ -24,6 +24,7 @@ import com.quranku.app.ui.screens.EditionSelectorSheet
 import com.quranku.app.ui.screens.FavoritesScreen
 import com.quranku.app.ui.screens.GoToAyatSheet
 import com.quranku.app.ui.screens.HomeScreen
+import com.quranku.app.ui.screens.LastReadScreen
 import com.quranku.app.ui.screens.ReaderScreen
 import com.quranku.app.ui.screens.SearchScreen
 import com.quranku.app.ui.screens.SettingsSheet
@@ -32,6 +33,7 @@ import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.FavoritesViewModel
+import com.quranku.app.viewmodel.LastReadViewModel
 import com.quranku.app.viewmodel.LongPressAyatViewModel
 import com.quranku.app.viewmodel.NavigationViewModel
 import com.quranku.app.viewmodel.ReaderViewModel
@@ -61,6 +63,7 @@ private enum class Screen {
     BOOKMARKS,
     SURAT_JUZ,
     SEARCH,
+    LAST_READ,
 }
 
 /**
@@ -112,6 +115,7 @@ fun QurankulApp() {
     val translationVm: TranslationViewModel = viewModel(factory = factory)
     val statisticsVm: StatisticsViewModel = viewModel(factory = factory)
     val longPressVm: LongPressAyatViewModel = viewModel(factory = factory)
+    val lastReadVm: LastReadViewModel     = viewModel(factory = factory)
 
     // ── Collect key VM states ─────────────────────────────────────────────────
     val readerState      by readerVm.uiState.collectAsState()
@@ -196,6 +200,20 @@ fun QurankulApp() {
     // ── Dismiss ayat context menu when page changes (Requirement 10.5) ────────
     LaunchedEffect(readerState.currentPage) {
         longPressVm.onDismiss()
+    }
+
+    // ── Save last-read page on every page change ──────────────────────────────
+    LaunchedEffect(readerState.currentPage) {
+        lastReadVm.save(readerState.currentPage)
+    }
+
+    // ── Last Read → Reader navigation ─────────────────────────────────────────
+    val lastReadNavPage by lastReadVm.navigateToPage.collectAsState()
+    LaunchedEffect(lastReadNavPage) {
+        val page = lastReadNavPage ?: return@LaunchedEffect
+        readerVm.requestPage(page)
+        currentScreen = Screen.READER
+        lastReadVm.onNavigationHandled()
     }
 
     // ── Bookmark → Reader navigation ──────────────────────────────────────────
@@ -283,6 +301,7 @@ fun QurankulApp() {
                 lastPage            = readerState.currentPage,
                 isDarkMode          = darkModeEnabled,
                 onContinueReading   = { currentScreen = Screen.READER },
+                onLastReadClick     = { currentScreen = Screen.LAST_READ },
                 onJuzClick          = { currentScreen = Screen.SURAT_JUZ },
                 onGoToClick         = { showGoToSheet = true },
                 onSearchClick       = { currentScreen = Screen.SEARCH },
@@ -349,6 +368,13 @@ fun QurankulApp() {
                         showTranslationSheet = true
                     }
                 },
+                onRotateScreenClick    = {
+                    scope.launch {
+                        // Enable orientation lock when user manually rotates, then toggle landscape
+                        app.settingsRepository.setLockOrientation(true)
+                        app.settingsRepository.setLandscapeOrientation(!landscapeOrientation)
+                    }
+                },
                 onSearchClick          = { currentScreen = Screen.SEARCH },
                 onSuratJuzClick        = { currentScreen = Screen.SURAT_JUZ },
                 onGoToClick            = { showGoToSheet = true },
@@ -362,7 +388,7 @@ fun QurankulApp() {
                 onSettingsClick        = { showSettingsSheet = true },
                 onStarButtonClick      = onStarClick,
                 isPageFavorited        = false,
-                isPageBookmarked       = bookmarkVm.isTilawahPage(readerState.currentPage),
+                isPageBookmarked       = bookmarkUiState.bookmarks.any { it.page == readerState.currentPage },
                 favoritesAddError      = favoritesUiState.addError,
                 onClearFavoritesError  = { favoritesVm.clearAddError() },
                 longPressAyatViewModel     = longPressVm,
@@ -375,7 +401,7 @@ fun QurankulApp() {
         }
 
         Screen.FAVORITES -> {
-            BackHandler { currentScreen = Screen.READER }
+            BackHandler { currentScreen = Screen.HOME }
             FavoritesScreen(
                 viewModel = favoritesVm,
                 onNavigate = { ref ->
@@ -392,7 +418,7 @@ fun QurankulApp() {
         }
 
         Screen.BOOKMARKS -> {
-            BackHandler { currentScreen = Screen.READER }
+            BackHandler { currentScreen = Screen.HOME }
             BookmarksListScreen(
                 uiState      = bookmarkUiState,
                 onNavigate   = { entry -> bookmarkVm.navigateToBookmark(entry) },
@@ -410,7 +436,7 @@ fun QurankulApp() {
         }
 
         Screen.SURAT_JUZ -> {
-            BackHandler { currentScreen = Screen.READER }
+            BackHandler { currentScreen = Screen.HOME }
             SuratJuzScreen(
                 navigationViewModel = navigationVm,
                 onNavigated         = { currentScreen = Screen.READER },
@@ -419,6 +445,7 @@ fun QurankulApp() {
         }
 
         Screen.SEARCH -> {
+            BackHandler { currentScreen = Screen.HOME }
             SearchScreen(
                 searchViewModel = searchVm,
                 onResultSelected = { surat, ayat, _ ->
@@ -427,6 +454,44 @@ fun QurankulApp() {
                 },
                 onNavigateUp = { currentScreen = Screen.READER },
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        Screen.LAST_READ -> {
+            BackHandler { currentScreen = Screen.HOME }
+            LastReadScreen(
+                viewModel = lastReadVm,
+                pageInfoProvider = { page ->
+                    if (!indexLoaded) {
+                        null
+                    } else {
+                        val index = app.quranIndexRepository
+                        val ayats = index.ayatsOnPage(page)
+                        if (ayats.isNotEmpty()) {
+                            val surat = ayats.first().surat
+                            val firstAyat = ayats.first().ayat
+                            val lastAyat = ayats.last().ayat
+                            val suratName = index.surats().getOrNull(surat - 1)?.transliteratedName ?: "Unknown"
+                            val ayahRange = if (firstAyat == lastAyat) {
+                                firstAyat.toString()
+                            } else {
+                                "$firstAyat-$lastAyat"
+                            }
+                            com.quranku.app.ui.screens.PageInfo(
+                                surahName = suratName,
+                                ayahRange = ayahRange,
+                                pageNumber = page
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                },
+                onNavigate = { page ->
+                    readerVm.requestPage(page)
+                    currentScreen = Screen.READER
+                },
+                onDismiss = { currentScreen = Screen.HOME }
             )
         }
     }
@@ -492,17 +557,9 @@ fun QurankulApp() {
     if (showSettingsSheet) {
         SettingsSheet(
             translationLanguage = translationLanguage,
-            lockOrientation = lockOrientation,
-            landscapeOrientation = landscapeOrientation,
             darkModeEnabled = darkModeEnabled,
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
-            },
-            onLockOrientationChanged = { enabled ->
-                scope.launch { app.settingsRepository.setLockOrientation(enabled) }
-            },
-            onLandscapeOrientationChanged = { enabled ->
-                scope.launch { app.settingsRepository.setLandscapeOrientation(enabled) }
             },
             onDarkModeChanged = { enabled ->
                 scope.launch { app.settingsRepository.setDarkMode(enabled) }

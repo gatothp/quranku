@@ -14,7 +14,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +27,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -138,6 +139,7 @@ import kotlin.math.roundToInt
  * @param isPageBookmarked          True if the current page has a Dynamic bookmark.
  * @param onAddFavoriteError        Called when adding a favorite fails (pass error message).
  * @param favoritesAddError         True when the last add favorite operation failed.
+ * @param onRotateScreenClick       Called when the rotate screen button is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,6 +154,7 @@ fun ReaderScreen(
     translationViewModel: TranslationViewModel,
     onBookmarkClick: () -> Unit,
     onTranslationClick: () -> Unit,
+    onRotateScreenClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSuratJuzClick: () -> Unit,
     onGoToClick: () -> Unit,
@@ -176,16 +179,9 @@ fun ReaderScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
     
-    // Detect system dark theme
-    val isSystemDarkTheme = isSystemInDarkTheme()
-    
-    // Tint color for icons: white when system is in dark theme
-    val iconTintColor = if (isSystemDarkTheme) Color.White else Color.Unspecified
-    val iconColorFilter = if (isSystemDarkTheme) {
-        ColorFilter.tint(Color.White)
-    } else {
-        null
-    }
+    // Use the theme's onSurface colour so icons are always legible in both light and dark modes
+    val iconTintColor = MaterialTheme.colorScheme.onSurface
+    val iconColorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
 
     // ── Load bookmark and star images ─────────────────────────────────────────
     val starFilledBitmap = remember {
@@ -218,6 +214,15 @@ fun ReaderScreen(
     val bookmarkHollowBitmap = remember {
         try {
             context.assets.open("bookmark-hollow.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val rotateBitmap = remember {
+        try {
+            context.assets.open("rotate.png").use { stream ->
                 BitmapFactory.decodeStream(stream)?.asImageBitmap()
             }
         } catch (_: Exception) {
@@ -352,44 +357,30 @@ fun ReaderScreen(
                 },
                 navigationIcon = {},
                 actions = {
-                    // ── Trailing icon 1: Add to Favorites (star) ────────────────
-                    IconButton(onClick = onStarButtonClick) {
-                        if (isPageFavorited && starFilledBitmap != null) {
-                            Image(
-                                bitmap = starFilledBitmap,
-                                contentDescription = "Favorites (filled)",
-                                modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit,
-                                colorFilter = iconColorFilter
-                            )
-                        } else if (!isPageFavorited && starHollowBitmap != null) {
-                            Image(
-                                bitmap = starHollowBitmap,
-                                contentDescription = "Favorites (hollow)",
-                                modifier = Modifier.size(24.dp),
-                                contentScale = ContentScale.Fit,
-                                colorFilter = iconColorFilter
-                            )
-                        }
-                    }
-
-                    // ── Trailing icon 2: Set Dynamic_Bookmark (bookmark ribbon) ─────
+                    // ── Trailing icon 1: Set Dynamic_Bookmark (bookmark ribbon) ─────
                     IconButton(onClick = onBookmarkClick) {
-                        if (isPageBookmarked && bookmarkFilledBitmap != null) {
-                            Image(
+                        when {
+                            isPageBookmarked && bookmarkFilledBitmap != null -> Image(
                                 bitmap = bookmarkFilledBitmap,
-                                contentDescription = "Set reading bookmark (filled)",
+                                contentDescription = "Bookmark set",
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = iconColorFilter
                             )
-                        } else if (!isPageBookmarked && bookmarkHollowBitmap != null) {
-                            Image(
+                            !isPageBookmarked && bookmarkHollowBitmap != null -> Image(
                                 bitmap = bookmarkHollowBitmap,
-                                contentDescription = "Set reading bookmark (hollow)",
+                                contentDescription = "Set bookmark",
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = iconColorFilter
+                            )
+                            else -> Icon(
+                                imageVector = if (isPageBookmarked)
+                                    Icons.Filled.Bookmark
+                                else
+                                    Icons.Outlined.BookmarkBorder,
+                                contentDescription = if (isPageBookmarked) "Bookmark set" else "Set bookmark",
+                                tint = iconTintColor
                             )
                         }
                     }
@@ -400,6 +391,24 @@ fun ReaderScreen(
                             imageVector = Icons.Outlined.Language,
                             contentDescription = "View translation"
                         )
+                    }
+
+                    // ── Trailing icon 4: Rotate screen ────────────────────────
+                    IconButton(onClick = onRotateScreenClick) {
+                        when {
+                            rotateBitmap != null -> Image(
+                                bitmap = rotateBitmap,
+                                contentDescription = "Rotate screen",
+                                modifier = Modifier.size(24.dp),
+                                contentScale = ContentScale.Fit,
+                                colorFilter = iconColorFilter
+                            )
+                            else -> Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = "Rotate screen",
+                                tint = iconTintColor
+                            )
+                        }
                     }
                 },
                 // The app-bar chrome theme stays independent of the page dark-mode flag.

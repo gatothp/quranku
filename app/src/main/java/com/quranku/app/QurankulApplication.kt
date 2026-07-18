@@ -6,6 +6,7 @@ import androidx.room.Room
 import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
 import com.quranku.app.data.FavoritesRepositoryImpl
+import com.quranku.app.data.LastReadRepositoryImpl
 import com.quranku.app.data.PageImageRepositoryImpl
 import com.quranku.app.data.QuranIndexRepositoryImpl
 import com.quranku.app.data.ReadingStatsRepositoryImpl
@@ -15,6 +16,7 @@ import com.quranku.app.data.room.AppDatabase
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.BookmarkRepository
 import com.quranku.app.domain.repository.FavoritesRepository
+import com.quranku.app.domain.repository.LastReadRepository
 import com.quranku.app.domain.repository.PageImageRepository
 import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.ReadingStatsRepository
@@ -146,5 +148,14 @@ class QurankulApplication : Application() {
      */
     val bboxRepository: BboxRepository by lazy {
         BboxRepositoryImpl(context = this)
+    }
+
+    /**
+     * Last-read page history (up to 10 entries). Backed by Room `last_read` table.
+     */
+    val lastReadRepository: LastReadRepository by lazy {
+        LastReadRepositoryImpl(
+            dao = database.lastReadDao()
+        )
     }
 }

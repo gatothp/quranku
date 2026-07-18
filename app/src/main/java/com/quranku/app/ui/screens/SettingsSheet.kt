@@ -26,19 +26,14 @@ import androidx.compose.ui.unit.dp
  *
  * Settings:
  * - Translation: choose between Indonesian (Kemenag) and English (Yusuf Ali)
- * - Lock screen orientation: prevents auto-rotation
- * - Landscape orientation: forces landscape mode (only when lock is enabled)
+ * - Dark mode: enable/disable dark reading mode
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     translationLanguage: String,
-    lockOrientation: Boolean,
-    landscapeOrientation: Boolean,
     darkModeEnabled: Boolean,
     onTranslationLanguageChanged: (String) -> Unit,
-    onLockOrientationChanged: (Boolean) -> Unit,
-    onLandscapeOrientationChanged: (Boolean) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -135,61 +130,6 @@ fun SettingsSheet(
                 Text(
                     text = "Dark Mode",
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-            // ── Display section ───────────────────────────────────────────
-            Text(
-                text = "Display",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
-            )
-
-            // Lock screen orientation
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onLockOrientationChanged(!lockOrientation) }
-                    .padding(vertical = 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = lockOrientation,
-                    onCheckedChange = onLockOrientationChanged,
-                )
-                Text(
-                    text = "Lock screen orientation",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-
-            // Landscape orientation
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = lockOrientation) {
-                        onLandscapeOrientationChanged(!landscapeOrientation)
-                    }
-                    .padding(vertical = 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = landscapeOrientation,
-                    onCheckedChange = onLandscapeOrientationChanged,
-                    enabled = lockOrientation,
-                )
-                Text(
-                    text = "Landscape orientation",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (lockOrientation)
-                        MaterialTheme.colorScheme.onSurface
-                    else
-                        MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }

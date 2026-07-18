@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
  *  - `tilawah_bookmark` — [TilawahBookmarkEntity] (exactly 1 row; mandatory)
  *  - `user_bookmarks`   — [UserBookmarkEntity] (0–4 rows; user-created)
  *  - `favorites`        — [FavoriteEntity] (unlimited)
+ *  - `last_read`        — [LastReadEntity] (up to 10 entries; most-recent first)
  *
  * Version history:
  *  - 1: initial schema
@@ -19,6 +20,7 @@ import androidx.room.RoomDatabase
  *       added created_at column to tilawah_bookmark table
  *  - 4: minor schema fix
  *  - 5: replaced `page` column with `surat`+`ayat` in favorites table (ayat-level favorites)
+ *  - 6: added `last_read` table for recent page tracking
  *
  * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
@@ -28,8 +30,9 @@ import androidx.room.RoomDatabase
         TilawahBookmarkEntity::class,
         UserBookmarkEntity::class,
         FavoriteEntity::class,
+        LastReadEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,4 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** Provides access to the `favorites` table. */
     abstract fun favoritesDao(): FavoritesDao
+
+    /** Provides access to the `last_read` table. */
+    abstract fun lastReadDao(): LastReadDao
 }

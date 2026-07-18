@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CloudSync
@@ -113,6 +114,7 @@ fun HomeScreen(
     isDarkMode: Boolean = false,
     onContinueReading: () -> Unit,
     onBookmarkTap: () -> Unit = {},
+    onLastReadClick: () -> Unit = {},
     onJuzClick: () -> Unit = {},
     onGoToClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -159,7 +161,7 @@ fun HomeScreen(
         // ── 3. Quick-action circle buttons (3 primary) ────────────────────
         item {
             QuickActionRow(
-                onJuzClick = onJuzClick,
+                onLastReadClick = onLastReadClick,
                 onGoToClick = onGoToClick,
                 onSearchClick = onSearchClick,
                 isDarkMode = isDarkMode,
@@ -173,7 +175,7 @@ fun HomeScreen(
             QuickActionRowTwo(
                 onBookmarksClick = onBookmarksClick,
                 onFavoritesClick = onFavoritesClick,
-                onSyncClick = onSyncClick,
+                onJuzClick = onJuzClick,
                 isDarkMode = isDarkMode,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -358,18 +360,18 @@ private data class QuickAction(
 
 @Composable
 private fun QuickActionRow(
-    onJuzClick: () -> Unit,
+    onLastReadClick: () -> Unit,
     onGoToClick: () -> Unit,
     onSearchClick: () -> Unit,
     isDarkMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val actions = listOf(
-        QuickAction(Icons.Default.FormatListNumbered, "Juz",    BadgePurple, Color(0xFFF0E8FC)),
-        QuickAction(Icons.Default.History,           "Go To",  StatGreen,   Color(0xFFE8F7EE)),
-        QuickAction(Icons.Default.Search,            "Search", StatBlue,    Color(0xFFE6EEFD)),
+        QuickAction(Icons.Default.History,             "Last Read", StatOrange,  Color(0xFFFEEFE2)),
+        QuickAction(Icons.AutoMirrored.Filled.ArrowForward, "Go To",     StatGreen,   Color(0xFFE8F7EE)),
+        QuickAction(Icons.Default.Search,              "Search",    StatBlue,    Color(0xFFE6EEFD)),
     )
-    val callbacks = listOf(onJuzClick, onGoToClick, onSearchClick)
+    val callbacks = listOf(onLastReadClick, onGoToClick, onSearchClick)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -390,16 +392,16 @@ private fun QuickActionRow(
 private fun QuickActionRowTwo(
     onBookmarksClick: () -> Unit,
     onFavoritesClick: () -> Unit,
-    onSyncClick: () -> Unit,
+    onJuzClick: () -> Unit,
     isDarkMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val actions = listOf(
-        QuickAction(Icons.Default.Bookmark,      "Bookmarks", StatBlue,   Color(0xFFE6EEFD)),
-        QuickAction(Icons.Default.Favorite,      "Favorites", StatOrange, Color(0xFFFEEFE2)),
-        QuickAction(Icons.Default.CloudSync,     "Sync",      BadgeTeal,  Color(0xFFE5F3EC)),
+        QuickAction(Icons.Default.Bookmark,           "Bookmarks", StatBlue,    Color(0xFFE6EEFD)),
+        QuickAction(Icons.Default.Favorite,           "Favorites", StatOrange,  Color(0xFFFEEFE2)),
+        QuickAction(Icons.Default.FormatListNumbered, "Juz",       BadgePurple, Color(0xFFF0E8FC)),
     )
-    val callbacks = listOf(onBookmarksClick, onFavoritesClick, onSyncClick)
+    val callbacks = listOf(onBookmarksClick, onFavoritesClick, onJuzClick)
 
     Row(
         modifier = modifier.fillMaxWidth(),

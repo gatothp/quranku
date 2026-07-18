@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.quranku.app.ui.theme.QurankulTheme
 
 /**
@@ -24,8 +26,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            QurankulTheme {
-                // Placeholder: full app navigation graph will be wired in Task 15.1.
+            val app = applicationContext as QurankulApplication
+            // Observe the user's dark-mode preference from settings so the entire
+            // MaterialTheme (including ModalBottomSheets like GoToAyatSheet) responds.
+            val darkModeEnabled by app.settingsRepository.darkMode.collectAsState(initial = false)
+
+            QurankulTheme(darkTheme = darkModeEnabled) {
                 QurankulApp()
             }
         }
