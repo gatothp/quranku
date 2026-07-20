@@ -14,12 +14,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+/** Range and step for font size sliders. */
+private const val FONT_SIZE_MIN = 10f
+private const val FONT_SIZE_MAX = 36f
+private const val FONT_SIZE_STEPS = 25   // (36-10)/1 - 1 = 25 steps → 1sp increments
 
 /**
  * A [ModalBottomSheet] displaying app settings.
@@ -27,14 +35,19 @@ import androidx.compose.ui.unit.dp
  * Settings:
  * - Translation: choose between Indonesian (Kemenag) and English (Yusuf Ali)
  * - Dark mode: enable/disable dark reading mode
+ * - Font size: independent sliders for Arabic text and translation text
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     translationLanguage: String,
     darkModeEnabled: Boolean,
+    arabicFontSize: Float,
+    translationFontSize: Float,
     onTranslationLanguageChanged: (String) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
+    onArabicFontSizeChanged: (Float) -> Unit,
+    onTranslationFontSizeChanged: (Float) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -133,6 +146,88 @@ fun SettingsSheet(
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            // ── Font size section ─────────────────────────────────────────
+            Text(
+                text = "Font size",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp, top = 4.dp),
+            )
+
+            // Arabic text font size
+            FontSizeSlider(
+                value = arabicFontSize,
+                onValueChange = onArabicFontSizeChanged,
+                preview = {
+                    Text(
+                        text = "بِسْمِ ٱللَّهِ",
+                        fontSize = arabicFontSize.sp,
+                    )
+                }
+            )
+
+            // Translation text font size
+            FontSizeSlider(
+                value = translationFontSize,
+                onValueChange = onTranslationFontSizeChanged,
+                preview = {
+                    Text(
+                        text = "Terjemahan",
+                        fontSize = translationFontSize.sp,
+                    )
+                }
+            )
         }
+    }
+}
+
+/**
+ * A font-size slider row.
+ *
+ * Shows:
+ * - A single row: live preview text (grows) + current size in sp (trailing)
+ * - A [Slider] below, spanning [FONT_SIZE_MIN]..[FONT_SIZE_MAX] in 1sp steps
+ */
+@Composable
+private fun FontSizeSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    preview: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Live preview text — aligned to the left, grows to fill remaining space
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                preview()
+            }
+            // sp value on the right, vertically centered with the preview
+            Text(
+                text = "${value.roundToInt()} sp",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = { onValueChange(it) },
+            valueRange = FONT_SIZE_MIN..FONT_SIZE_MAX,
+            steps = FONT_SIZE_STEPS,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

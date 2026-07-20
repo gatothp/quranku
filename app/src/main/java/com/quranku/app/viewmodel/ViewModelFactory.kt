@@ -48,7 +48,8 @@ class ViewModelFactory(
         modelClass.isAssignableFrom(TranslationViewModel::class.java) ->
             TranslationViewModel(
                 translationRepository = app.translationRepository,
-                indexRepository       = app.quranIndexRepository
+                indexRepository       = app.quranIndexRepository,
+                arabicTextRepository  = app.arabicTextRepository
             ) as T
 
         modelClass.isAssignableFrom(StatisticsViewModel::class.java) ->

@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quranku.app.viewmodel.PageAyatItem
 import com.quranku.app.viewmodel.PageTranslationUiState
@@ -73,6 +75,8 @@ fun SingleAyatTranslationSheet(
     translationViewModel: TranslationViewModel,
     onOpenPage: (page: Int) -> Unit,
     onDismiss: () -> Unit,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
@@ -85,6 +89,8 @@ fun SingleAyatTranslationSheet(
     ) {
         SingleAyatSheetContent(
             uiState = uiState,
+            arabicFontSize = arabicFontSize,
+            translationFontSize = translationFontSize,
             onOpenPage = { page ->
                 translationViewModel.onOpenPageHandled()
                 onOpenPage(page)
@@ -104,6 +110,8 @@ fun SingleAyatTranslationSheet(
 internal fun SingleAyatSheetContent(
     uiState: SingleAyatUiState,
     onOpenPage: (page: Int) -> Unit,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -140,10 +148,26 @@ internal fun SingleAyatSheetContent(
                     page = uiState.page,
                 )
 
+                // Arabic Uthmani text (right-to-left, shown before translation)
+                if (uiState.arabicText != null) {
+                    Text(
+                        text = uiState.arabicText,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = arabicFontSize.sp,
+                            textDirection = TextDirection.Rtl,
+                            textAlign = TextAlign.Right
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 // Translation text (bodyMedium per design spec)
                 Text(
                     text = uiState.translationText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = translationFontSize.sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
@@ -215,6 +239,8 @@ internal fun SingleAyatSheetContent(
 fun PageTranslationSheet(
     translationViewModel: TranslationViewModel,
     onDismiss: () -> Unit,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
 ) {
@@ -225,7 +251,11 @@ fun PageTranslationSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        PageTranslationSheetContent(uiState = uiState)
+        PageTranslationSheetContent(
+            uiState = uiState,
+            arabicFontSize = arabicFontSize,
+            translationFontSize = translationFontSize,
+        )
     }
 }
 
@@ -237,6 +267,8 @@ fun PageTranslationSheet(
 @Composable
 internal fun PageTranslationSheetContent(
     uiState: PageTranslationUiState,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     when (uiState) {
@@ -258,6 +290,8 @@ internal fun PageTranslationSheetContent(
         is PageTranslationUiState.Success -> {
             PageTranslationList(
                 items = uiState.items,
+                arabicFontSize = arabicFontSize,
+                translationFontSize = translationFontSize,
                 modifier = modifier,
             )
         }
@@ -309,6 +343,8 @@ internal fun PageTranslationSheetContent(
 @Composable
 private fun PageTranslationList(
     items: List<PageAyatItem>,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     // Sheet title
@@ -346,7 +382,11 @@ private fun PageTranslationList(
             items = items,
             key = { "${it.surat}:${it.ayat}" },
         ) { item ->
-            PageAyatRow(item = item)
+            PageAyatRow(
+                item = item,
+                arabicFontSize = arabicFontSize,
+                translationFontSize = translationFontSize,
+            )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -369,6 +409,8 @@ private fun PageTranslationList(
 @Composable
 private fun PageAyatRow(
     item: PageAyatItem,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -385,17 +427,35 @@ private fun PageAyatRow(
             fontWeight = FontWeight.SemiBold,
         )
 
+        // Arabic Uthmani text (right-to-left, shown before translation)
+        if (item.arabicText != null) {
+            Text(
+                text = item.arabicText,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = arabicFontSize.sp,
+                    textDirection = TextDirection.Rtl,
+                    textAlign = TextAlign.Right
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         // Translation text or unavailable message (Requirements 8.5, 8.7)
         if (item.translationText != null) {
             Text(
                 text = item.translationText,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = translationFontSize.sp
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
             )
         } else {
             Text(
                 text = "Translation unavailable for this ayat.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = translationFontSize.sp
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

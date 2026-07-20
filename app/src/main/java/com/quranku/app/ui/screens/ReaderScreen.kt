@@ -71,7 +71,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -152,6 +154,8 @@ fun ReaderScreen(
     isLoading: Boolean,
     showTranslation: Boolean,
     translationViewModel: TranslationViewModel,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     onBookmarkClick: () -> Unit,
     onTranslationClick: () -> Unit,
     onRotateScreenClick: () -> Unit,
@@ -504,6 +508,8 @@ fun ReaderScreen(
                 InlinePageTranslation(
                     translationViewModel = translationViewModel,
                     isDarkMode = uiState.darkMode,
+                    arabicFontSize = arabicFontSize,
+                    translationFontSize = translationFontSize,
                 )
             } else {
                 when {
@@ -727,6 +733,8 @@ private fun buildPageContentDescription(page: Int, suratInfo: SuratInfo?): Strin
 private fun InlinePageTranslation(
     translationViewModel: TranslationViewModel,
     isDarkMode: Boolean,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     val uiState by translationViewModel.pageTranslationState.collectAsStateWithLifecycle()
@@ -775,17 +783,35 @@ private fun InlinePageTranslation(
                             fontWeight = FontWeight.SemiBold,
                         )
 
+                        // Arabic Uthmani text (right-to-left, shown before translation)
+                        if (item.arabicText != null) {
+                            Text(
+                                text = item.arabicText,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = arabicFontSize.sp,
+                                    textDirection = TextDirection.Rtl,
+                                    textAlign = TextAlign.Right
+                                ),
+                                color = bodyColor,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
                         // Translation text or unavailable
                         if (item.translationText != null) {
                             Text(
                                 text = item.translationText,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = translationFontSize.sp
+                                ),
                                 color = bodyColor,
                             )
                         } else {
                             Text(
                                 text = "Translation unavailable for this ayat.",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = translationFontSize.sp
+                                ),
                                 color = secondaryColor,
                             )
                         }

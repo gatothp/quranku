@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.quranku.app.domain.repository.SettingsRepository
@@ -32,6 +33,8 @@ class SettingsRepositoryImpl(
         val LOCK_ORIENTATION = booleanPreferencesKey("lock_orientation")
         val LANDSCAPE_ORIENTATION = booleanPreferencesKey("landscape_orientation")
         val TRANSLATION_LANGUAGE = stringPreferencesKey("translation_language")
+        val ARABIC_FONT_SIZE = floatPreferencesKey("arabic_font_size")
+        val TRANSLATION_FONT_SIZE = floatPreferencesKey("translation_font_size")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -43,6 +46,8 @@ class SettingsRepositoryImpl(
         const val DEFAULT_LOCK_ORIENTATION = false
         const val DEFAULT_LANDSCAPE_ORIENTATION = false
         const val DEFAULT_TRANSLATION_LANGUAGE = "id"
+        const val DEFAULT_ARABIC_FONT_SIZE = 18f
+        const val DEFAULT_TRANSLATION_FONT_SIZE = 14f
     }
 
     // ── Flows (Requirements 1.5, 9.5, 11.4) ──────────────────────────────────
@@ -154,6 +159,32 @@ class SettingsRepositoryImpl(
     override suspend fun setTranslationLanguage(language: String) {
         dataStore.edit { prefs ->
             prefs[Keys.TRANSLATION_LANGUAGE] = language
+        }
+    }
+
+    // ── Font sizes ────────────────────────────────────────────────────────────
+
+    /** Arabic Uthmani text font size (sp). Defaults to 18f. */
+    override val arabicFontSize: Flow<Float> = dataStore.data.map { prefs ->
+        prefs[Keys.ARABIC_FONT_SIZE] ?: DEFAULT_ARABIC_FONT_SIZE
+    }
+
+    /** Translation text font size (sp). Defaults to 14f. */
+    override val translationFontSize: Flow<Float> = dataStore.data.map { prefs ->
+        prefs[Keys.TRANSLATION_FONT_SIZE] ?: DEFAULT_TRANSLATION_FONT_SIZE
+    }
+
+    /** Persists [size] as the Arabic text font size (sp). */
+    override suspend fun setArabicFontSize(size: Float) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ARABIC_FONT_SIZE] = size
+        }
+    }
+
+    /** Persists [size] as the translation text font size (sp). */
+    override suspend fun setTranslationFontSize(size: Float) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TRANSLATION_FONT_SIZE] = size
         }
     }
 }

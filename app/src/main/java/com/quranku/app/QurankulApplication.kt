@@ -3,6 +3,7 @@ package com.quranku.app
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import com.quranku.app.data.ArabicTextRepositoryImpl
 import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
 import com.quranku.app.data.FavoritesRepositoryImpl
@@ -13,6 +14,7 @@ import com.quranku.app.data.ReadingStatsRepositoryImpl
 import com.quranku.app.data.TranslationRepositoryImpl
 import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
+import com.quranku.app.domain.repository.ArabicTextRepository
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.BookmarkRepository
 import com.quranku.app.domain.repository.FavoritesRepository
@@ -157,5 +159,13 @@ class QurankulApplication : Application() {
         LastReadRepositoryImpl(
             dao = database.lastReadDao()
         )
+    }
+
+    /**
+     * Uthmani Arabic text for every ayat, loaded from the bundled `arabic.json` asset.
+     * Used to display the original Arabic above the Indonesian translation.
+     */
+    val arabicTextRepository: ArabicTextRepository by lazy {
+        ArabicTextRepositoryImpl(context = this)
     }
 }

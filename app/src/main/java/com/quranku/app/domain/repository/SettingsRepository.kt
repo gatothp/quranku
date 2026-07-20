@@ -32,6 +32,12 @@ interface SettingsRepository {
     /** The active translation language code (e.g. "id", "en"). Defaults to "id". */
     val translationLanguage: Flow<String>
 
+    /** Font size (sp) for Arabic Uthmani text in translation views. Defaults to 18f. */
+    val arabicFontSize: Flow<Float>
+
+    /** Font size (sp) for translation text in translation views. Defaults to 14f. */
+    val translationFontSize: Flow<Float>
+
     /** Persists [page] as the last-viewed page. [page] must be in 1..604. */
     suspend fun setLastPage(page: Int)
 
@@ -49,4 +55,10 @@ interface SettingsRepository {
 
     /** Persists [language] as the active translation language code. */
     suspend fun setTranslationLanguage(language: String)
+
+    /** Persists [size] as the Arabic text font size (sp). */
+    suspend fun setArabicFontSize(size: Float)
+
+    /** Persists [size] as the translation text font size (sp). */
+    suspend fun setTranslationFontSize(size: Float)
 }

@@ -3,6 +3,7 @@ package com.quranku.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quranku.app.domain.model.AyatRef
+import com.quranku.app.domain.repository.ArabicTextRepository
 import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,8 @@ data class PageAyatItem(
     val indonesianSuratName: String,
     val arabicSuratName: String,   // Arabic name from quran_index.json (e.g., "An-Nisaa")
     val ayat: Int,             // ≥ 1
-    val translationText: String? // null = file missing / unreadable
+    val translationText: String?, // null = file missing / unreadable
+    val arabicText: String?    // null = not found in arabic.json
 )
 
 /**
@@ -50,7 +52,8 @@ sealed interface SingleAyatUiState {
         val arabicSuratName: String,           // Arabic transliterated name from index
         val ayat: Int,
         val page: Int,                         // page on which the ayat begins (Ayat_Index)
-        val translationText: String
+        val translationText: String,
+        val arabicText: String?                // Uthmani Arabic text; null if not found
     ) : SingleAyatUiState
 
     /**
@@ -112,7 +115,8 @@ sealed interface PageTranslationUiState {
  */
 class TranslationViewModel(
     private val translationRepository: TranslationRepository,
-    private val indexRepository: QuranIndexRepository
+    private val indexRepository: QuranIndexRepository,
+    private val arabicTextRepository: ArabicTextRepository
 ) : ViewModel() {
 
     // ── Single-ayat state ─────────────────────────────────────────────────────
@@ -192,7 +196,8 @@ class TranslationViewModel(
                     arabicSuratName = arabicName,
                     ayat = ayat,
                     page = page,
-                    translationText = textResult.getOrThrow()
+                    translationText = textResult.getOrThrow(),
+                    arabicText = arabicTextRepository.arabicText(surat, ayat)
                 )
             } else {
                 SingleAyatUiState.Unavailable(
@@ -241,12 +246,15 @@ class TranslationViewModel(
                 val translationText = translationRepository.ayatText(ref.surat, ref.ayat)
                     .getOrNull() // null = unavailable (Requirement 8.5)
 
+                val arabicText = arabicTextRepository.arabicText(ref.surat, ref.ayat)
+
                 PageAyatItem(
                     surat = ref.surat,
                     indonesianSuratName = suratName,
                     arabicSuratName = arabicName,
                     ayat = ref.ayat,
-                    translationText = translationText
+                    translationText = translationText,
+                    arabicText = arabicText
                 )
             }
 

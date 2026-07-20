@@ -132,7 +132,8 @@ fun QurankulApp() {
     val landscapeOrientation by app.settingsRepository.landscapeOrientation.collectAsState(initial = false)
     val translationLanguage by app.settingsRepository.translationLanguage.collectAsState(initial = "id")
     val darkModeEnabled by app.settingsRepository.darkMode.collectAsState(initial = false)
-
+    val arabicFontSize by app.settingsRepository.arabicFontSize.collectAsState(initial = 18f)
+    val translationFontSize by app.settingsRepository.translationFontSize.collectAsState(initial = 14f)
     // Apply orientation lock
     val activity = context as? android.app.Activity
     LaunchedEffect(lockOrientation, landscapeOrientation) {
@@ -357,6 +358,8 @@ fun QurankulApp() {
                 isLoading              = isPageLoading,
                 showTranslation        = showTranslationSheet,
                 translationViewModel   = translationVm,
+                arabicFontSize         = arabicFontSize,
+                translationFontSize    = translationFontSize,
                 onBookmarkClick        = {
                     showBookmarkChecklist = true
                 },
@@ -502,6 +505,8 @@ fun QurankulApp() {
     if (showSingleAyatSheet) {
         SingleAyatTranslationSheet(
             translationViewModel = translationVm,
+            arabicFontSize = arabicFontSize,
+            translationFontSize = translationFontSize,
             onOpenPage = { page ->
                 readerVm.requestPage(page)
                 showSingleAyatSheet = false
@@ -558,11 +563,19 @@ fun QurankulApp() {
         SettingsSheet(
             translationLanguage = translationLanguage,
             darkModeEnabled = darkModeEnabled,
+            arabicFontSize = arabicFontSize,
+            translationFontSize = translationFontSize,
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
             },
             onDarkModeChanged = { enabled ->
                 scope.launch { app.settingsRepository.setDarkMode(enabled) }
+            },
+            onArabicFontSizeChanged = { size ->
+                scope.launch { app.settingsRepository.setArabicFontSize(size) }
+            },
+            onTranslationFontSizeChanged = { size ->
+                scope.launch { app.settingsRepository.setTranslationFontSize(size) }
             },
             onDismissRequest = { showSettingsSheet = false }
         )
