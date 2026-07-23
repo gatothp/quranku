@@ -73,6 +73,13 @@ class ViewModelFactory(
                 lastReadRepository = app.lastReadRepository
             ) as T
 
+        modelClass.isAssignableFrom(AudioViewModel::class.java) ->
+            AudioViewModel(
+                audioRepository    = app.audioRepository,
+                settingsRepository = app.settingsRepository,
+                indexRepository    = app.quranIndexRepository,
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

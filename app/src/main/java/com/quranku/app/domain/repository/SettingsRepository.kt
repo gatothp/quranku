@@ -61,4 +61,15 @@ interface SettingsRepository {
 
     /** Persists [size] as the translation text font size (sp). */
     suspend fun setTranslationFontSize(size: Float)
+
+    // ── Audio settings ────────────────────────────────────────────────────────
+
+    /**
+     * The URL key of the active reciter (e.g. "Alafasy_128kbps").
+     * Defaults to "Alafasy_128kbps" (Mishary Rashid Alafasy).
+     */
+    val reciterKey: Flow<String>
+
+    /** Persists [key] as the active reciter URL key. */
+    suspend fun setReciterKey(key: String)
 }

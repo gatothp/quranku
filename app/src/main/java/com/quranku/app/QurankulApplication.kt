@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.quranku.app.data.ArabicTextRepositoryImpl
+import com.quranku.app.data.AudioRepositoryImpl
 import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
 import com.quranku.app.data.FavoritesRepositoryImpl
@@ -15,6 +16,7 @@ import com.quranku.app.data.TranslationRepositoryImpl
 import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
 import com.quranku.app.domain.repository.ArabicTextRepository
+import com.quranku.app.domain.repository.AudioRepository
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.BookmarkRepository
 import com.quranku.app.domain.repository.FavoritesRepository
@@ -167,5 +169,13 @@ class QurankulApplication : Application() {
      */
     val arabicTextRepository: ArabicTextRepository by lazy {
         ArabicTextRepositoryImpl(context = this)
+    }
+
+    /**
+     * Audio playback and on-demand download for ayat recitation clips.
+     * Each call to [AudioRepositoryImpl] uses a fresh [android.media.MediaPlayer].
+     */
+    val audioRepository: AudioRepository by lazy {
+        AudioRepositoryImpl(context = this)
     }
 }

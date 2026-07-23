@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.quranku.app.domain.model.AudioPlaybackState
 import com.quranku.app.viewmodel.AyatContextMenuState
 
 /**
@@ -39,6 +41,7 @@ import com.quranku.app.viewmodel.AyatContextMenuState
  *
  * Rendered as a [Popup] positioned near the touch point. Contains:
  * - A label showing the ayat reference (e.g. "Surat 1 1:1")
+ * - A play audio icon button ([Icons.Outlined.PlayCircle])
  * - A translation icon button ([Icons.Outlined.Language])
  * - A favorite icon button (star-filled or star-hollow bitmap)
  *
@@ -53,6 +56,8 @@ fun AyatContextMenu(
     state: AyatContextMenuState.Visible,
     starFilledBitmap: ImageBitmap?,
     starHollowBitmap: ImageBitmap?,
+    audioPlaybackState: AudioPlaybackState = AudioPlaybackState.Idle,
+    onPlayAudio: () -> Unit = {},
     onTranslation: () -> Unit,
     onFavorite: () -> Unit,
     onDismiss: () -> Unit,
@@ -104,11 +109,36 @@ fun AyatContextMenu(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
 
-                // Action row: Translation + Favorite icons (Requirement 5.2)
+                // Action row: Play Audio + Translation + Favorite icons
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Play audio icon (tap to play/stop recitation)
+                    val isPlayingThis = audioPlaybackState is AudioPlaybackState.Playing &&
+                        audioPlaybackState.ref.surat == state.ayatRef.surat &&
+                        audioPlaybackState.ref.ayat  == state.ayatRef.ayat
+                    val isLoadingThis = audioPlaybackState is AudioPlaybackState.Downloading &&
+                        audioPlaybackState.ref.surat == state.ayatRef.surat &&
+                        audioPlaybackState.ref.ayat  == state.ayatRef.ayat
+                    IconButton(onClick = onPlayAudio) {
+                        if (isLoadingThis) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayCircle,
+                                contentDescription = if (isPlayingThis) "Stop audio" else "Play recitation",
+                                tint = if (isPlayingThis)
+                                    MaterialTheme.colorScheme.primary
+                                else
+                                    MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+
                     // Translation icon (Requirement 5.2, 6.1)
                     IconButton(onClick = onTranslation) {
                         Icon(

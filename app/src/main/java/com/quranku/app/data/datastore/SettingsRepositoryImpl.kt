@@ -35,6 +35,7 @@ class SettingsRepositoryImpl(
         val TRANSLATION_LANGUAGE = stringPreferencesKey("translation_language")
         val ARABIC_FONT_SIZE = floatPreferencesKey("arabic_font_size")
         val TRANSLATION_FONT_SIZE = floatPreferencesKey("translation_font_size")
+        val RECITER_KEY = stringPreferencesKey("reciter_key")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -48,6 +49,7 @@ class SettingsRepositoryImpl(
         const val DEFAULT_TRANSLATION_LANGUAGE = "id"
         const val DEFAULT_ARABIC_FONT_SIZE = 18f
         const val DEFAULT_TRANSLATION_FONT_SIZE = 14f
+        const val DEFAULT_RECITER_KEY = "Alafasy_128kbps"
     }
 
     // ── Flows (Requirements 1.5, 9.5, 11.4) ──────────────────────────────────
@@ -185,6 +187,22 @@ class SettingsRepositoryImpl(
     override suspend fun setTranslationFontSize(size: Float) {
         dataStore.edit { prefs ->
             prefs[Keys.TRANSLATION_FONT_SIZE] = size
+        }
+    }
+
+    // ── Audio settings ────────────────────────────────────────────────────────
+
+    /**
+     * The URL key of the active reciter. Emits "Alafasy_128kbps" until the first explicit call.
+     */
+    override val reciterKey: Flow<String> = dataStore.data.map { prefs ->
+        prefs[Keys.RECITER_KEY] ?: DEFAULT_RECITER_KEY
+    }
+
+    /** Persists [key] as the active reciter URL key. */
+    override suspend fun setReciterKey(key: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.RECITER_KEY] = key
         }
     }
 }

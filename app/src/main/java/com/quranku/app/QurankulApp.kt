@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.quranku.app.ui.screens.AudioRangeSheet
+import com.quranku.app.ui.screens.PageAyatRange
 import com.quranku.app.ui.screens.BookmarkAddRenameSheet
 import com.quranku.app.ui.screens.BookmarkChecklistSheet
 import com.quranku.app.ui.screens.BookmarkSheetAction
@@ -31,6 +33,8 @@ import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.domain.model.AyatRef
+import com.quranku.app.domain.model.RangePlaybackConfig
+import com.quranku.app.viewmodel.AudioViewModel
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.FavoritesViewModel
 import com.quranku.app.viewmodel.LastReadViewModel
@@ -116,7 +120,7 @@ fun QurankulApp() {
     val statisticsVm: StatisticsViewModel = viewModel(factory = factory)
     val longPressVm: LongPressAyatViewModel = viewModel(factory = factory)
     val lastReadVm: LastReadViewModel     = viewModel(factory = factory)
-
+    val audioVm: AudioViewModel           = viewModel(factory = factory)
     // ── Collect key VM states ─────────────────────────────────────────────────
     val readerState      by readerVm.uiState.collectAsState()
     val bookmarkUiState  by bookmarkVm.uiState.collectAsState()
@@ -134,7 +138,9 @@ fun QurankulApp() {
     val darkModeEnabled by app.settingsRepository.darkMode.collectAsState(initial = false)
     val arabicFontSize by app.settingsRepository.arabicFontSize.collectAsState(initial = 18f)
     val translationFontSize by app.settingsRepository.translationFontSize.collectAsState(initial = 14f)
-    // Apply orientation lock
+    val reciterKey by app.settingsRepository.reciterKey.collectAsState(initial = "Alafasy_128kbps")
+    val audioPlaybackState by audioVm.playbackState.collectAsState()
+    val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()    // Apply orientation lock
     val activity = context as? android.app.Activity
     LaunchedEffect(lockOrientation, landscapeOrientation) {
         activity?.requestedOrientation = when {
@@ -158,6 +164,7 @@ fun QurankulApp() {
     var showSettingsSheet     by remember { mutableStateOf(false) }
     var showBookmarkAddSheet  by remember { mutableStateOf<BookmarkSheetAction?>(null) }
     var showBookmarkChecklist by remember { mutableStateOf(false) }
+    var showRangeSheet        by remember { mutableStateOf(false) }
 
     // ── Index loading guard ───────────────────────────────────────────────────
     // The QuranIndexRepository requires load() to be awaited before any query method
@@ -400,8 +407,12 @@ fun QurankulApp() {
                     showSingleAyatSheet = true
                 },
                 bboxRepository         = app.bboxRepository,
-            )
-        }
+                audioPlaybackState     = audioPlaybackState,
+                onPlayAyatAudio        = { surat, ayat -> audioVm.playAyat(surat, ayat) },
+                rangePlaybackState     = rangePlaybackState,
+                onOpenRangeSheet       = { showRangeSheet = true },
+                onStopRange            = { audioVm.stopRange() },
+            )        }
 
         Screen.FAVORITES -> {
             BackHandler { currentScreen = Screen.HOME }
@@ -565,6 +576,7 @@ fun QurankulApp() {
             darkModeEnabled = darkModeEnabled,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
+            reciterKey = reciterKey,
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
             },
@@ -576,6 +588,9 @@ fun QurankulApp() {
             },
             onTranslationFontSizeChanged = { size ->
                 scope.launch { app.settingsRepository.setTranslationFontSize(size) }
+            },
+            onReciterKeyChanged = { key ->
+                scope.launch { app.settingsRepository.setReciterKey(key) }
             },
             onDismissRequest = { showSettingsSheet = false }
         )
@@ -613,6 +628,36 @@ fun QurankulApp() {
                 bookmarkVm.moveUserBookmark(bookmarkId, page)
             },
             onDismiss = { showBookmarkChecklist = false }
+        )
+    }
+
+    // Audio range playback sheet
+    if (showRangeSheet) {
+        AudioRangeSheet(
+            suratNames         = surahNames,
+            maxAyatForSurat    = { surat -> app.quranIndexRepository.maxAyat(surat) },
+            currentPage        = readerState.currentPage,
+            pageAyatRange      = { page ->
+                if (!indexLoaded) null
+                else {
+                    val ayats = app.quranIndexRepository.ayatsOnPage(page)
+                    if (ayats.isEmpty()) null
+                    else {
+                        val first = ayats.first()
+                        val last  = ayats.last()
+                        PageAyatRange(
+                            fromSurat = first.surat,
+                            fromAyat  = first.ayat,
+                            toSurat   = last.surat,
+                            toAyat    = last.ayat,
+                        )
+                    }
+                }
+            },
+            rangePlaybackState = rangePlaybackState,
+            onPlay             = { config -> audioVm.playRange(config) },
+            onStop             = { audioVm.stopRange() },
+            onDismiss          = { showRangeSheet = false },
         )
     }
 }

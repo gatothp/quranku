@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -85,9 +87,11 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import com.quranku.app.domain.model.AyatBbox
+import com.quranku.app.domain.model.AudioPlaybackState
 import com.quranku.app.domain.model.BoundaryHint
 import com.quranku.app.domain.model.ImageRenderParams
 import com.quranku.app.domain.model.JuzInfo
+import com.quranku.app.domain.model.RangePlaybackState
 import com.quranku.app.domain.model.SuratInfo
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.ui.theme.DarkReadingMode
@@ -175,6 +179,11 @@ fun ReaderScreen(
     longPressAyatViewModel: LongPressAyatViewModel? = null,
     onAyatTranslationRequest: (surat: Int, ayat: Int) -> Unit = { _, _ -> },
     bboxRepository: BboxRepository? = null,
+    audioPlaybackState: AudioPlaybackState = AudioPlaybackState.Idle,
+    onPlayAyatAudio: (surat: Int, ayat: Int) -> Unit = { _, _ -> },
+    rangePlaybackState: RangePlaybackState = RangePlaybackState.Idle,
+    onOpenRangeSheet: () -> Unit = {},
+    onStopRange: () -> Unit = {},
 ) {
     val uiState by readerViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -318,6 +327,24 @@ fun ReaderScreen(
         }
     }
 
+    // ── Audio error snackbar ──────────────────────────────────────────────────
+    LaunchedEffect(audioPlaybackState) {
+        if (audioPlaybackState is AudioPlaybackState.Error) {
+            scope.launch {
+                snackbarHostState.showSnackbar(audioPlaybackState.message)
+            }
+        }
+    }
+
+    // ── Range audio error snackbar ────────────────────────────────────────────
+    LaunchedEffect(rangePlaybackState) {
+        if (rangePlaybackState is RangePlaybackState.Error) {
+            scope.launch {
+                snackbarHostState.showSnackbar(rangePlaybackState.message)
+            }
+        }
+    }
+
     // ── Derive title and subtitle from current page ───────────────────────────
     val page         = uiState.currentPage
     val suratInfo    = suratInfoForPage(page)
@@ -361,7 +388,25 @@ fun ReaderScreen(
                 },
                 navigationIcon = {},
                 actions = {
-                    // ── Trailing icon 1: Set Dynamic_Bookmark (bookmark ribbon) ─────
+                    // ── Trailing icon: Play/Stop range recitation ─────────────
+                    val isRangePlaying = rangePlaybackState is RangePlaybackState.Playing
+                    IconButton(onClick = {
+                        if (isRangePlaying) onStopRange() else onOpenRangeSheet()
+                    }) {
+                        Icon(
+                            imageVector = if (isRangePlaying)
+                                Icons.Outlined.StopCircle
+                            else
+                                Icons.Outlined.PlayCircle,
+                            contentDescription = if (isRangePlaying) "Stop recitation" else "Play recitation",
+                            tint = if (isRangePlaying)
+                                MaterialTheme.colorScheme.error
+                            else
+                                iconTintColor,
+                        )
+                    }
+
+                    // ── Trailing icon: Set Dynamic_Bookmark (bookmark ribbon) ─────
                     IconButton(onClick = onBookmarkClick) {
                         when {
                             isPageBookmarked && bookmarkFilledBitmap != null -> Image(
@@ -680,6 +725,10 @@ fun ReaderScreen(
                     state = currentMenuState,
                     starFilledBitmap = starFilledBitmap,
                     starHollowBitmap = starHollowBitmap,
+                    audioPlaybackState = audioPlaybackState,
+                    onPlayAudio = {
+                        onPlayAyatAudio(currentMenuState.ayatRef.surat, currentMenuState.ayatRef.ayat)
+                    },
                     onTranslation = {
                         longPressAyatViewModel?.onTranslationAction { s, a ->
                             onAyatTranslationRequest(s, a)
