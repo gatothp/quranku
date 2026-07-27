@@ -349,6 +349,33 @@ fun ReaderScreen(
     val page         = uiState.currentPage
     val suratInfo    = suratInfoForPage(page)
     val juzInfo      = juzInfoForPage(page)
+
+    // ── Active ayat highlight bboxes ──────────────────────────────────────────
+    // Priority: long-press selection > single-ayat audio > range audio.
+    // Recomputed whenever menu state, audio state, or page changes.
+    val activeHighlightBboxes: List<AyatBbox> = remember(menuState, audioPlaybackState, rangePlaybackState, page) {
+        val bboxes = bboxRepository?.bboxesForPage(page) ?: emptyList()
+        when {
+            // 1. Long-press context menu is showing: use its pre-resolved bboxes
+            menuState is AyatContextMenuState.Visible ->
+                (menuState as AyatContextMenuState.Visible).selectedBboxes
+            // 2. Single-ayat playback (playing or downloading on this page)
+            audioPlaybackState is AudioPlaybackState.Playing -> {
+                val ref = (audioPlaybackState as AudioPlaybackState.Playing).ref
+                bboxes.filter { it.surat == ref.surat && it.ayat == ref.ayat }
+            }
+            audioPlaybackState is AudioPlaybackState.Downloading -> {
+                val ref = (audioPlaybackState as AudioPlaybackState.Downloading).ref
+                bboxes.filter { it.surat == ref.surat && it.ayat == ref.ayat }
+            }
+            // 3. Range playback — highlight the currently playing/downloading ayat
+            rangePlaybackState is RangePlaybackState.Playing -> {
+                val rs = rangePlaybackState as RangePlaybackState.Playing
+                bboxes.filter { it.surat == rs.currentSurat && it.ayat == rs.currentAyat }
+            }
+            else -> emptyList()
+        }
+    }
     val titleText    = suratInfo?.let { surahNames[it.number] ?: it.transliteratedName } ?: "Quran"
     val juzNumber    = juzInfo?.number ?: 0
     val subtitleText = "Page $page, Juz' $juzNumber"
@@ -628,6 +655,14 @@ fun ReaderScreen(
                                         )
                                     }
                                 }
+                                // Selected-ayat highlight overlay (landscape)
+                                if (params != null && activeHighlightBboxes.isNotEmpty()) {
+                                    AyatSelectionOverlay(
+                                        selectedBboxes = activeHighlightBboxes,
+                                        renderParams = params,
+                                        modifier = Modifier.matchParentSize()
+                                    )
+                                }
                             }
                         } else {
                             // Portrait: whole page fits within the screen (Requirement 10.1)
@@ -693,6 +728,14 @@ fun ReaderScreen(
                                             )
                                         )
                                     }
+                                }
+                                // Selected-ayat highlight overlay (portrait)
+                                if (params != null && activeHighlightBboxes.isNotEmpty()) {
+                                    AyatSelectionOverlay(
+                                        selectedBboxes = activeHighlightBboxes,
+                                        renderParams = params,
+                                        modifier = Modifier.matchParentSize()
+                                    )
                                 }
                             }
                         }
@@ -899,6 +942,51 @@ private fun InlinePageTranslation(
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+}
+
+// ── Ayat selection highlight overlay ─────────────────────────────────────────
+
+/**
+ * Draws a transparent highlight over the selected ayat's bounding box(es).
+ *
+ * Each bbox is rendered as a semi-transparent filled rectangle with a slightly
+ * more opaque stroke border, giving a natural selection-highlight appearance that
+ * works on top of the Mushaf image in both light and dark reading modes.
+ *
+ * @param selectedBboxes Bounding boxes for the selected ayat in original-image pixel space.
+ * @param renderParams   Precomputed scale/offset mapping original-image coords → screen px.
+ * @param modifier       Should match the image slot size (e.g. matchParentSize).
+ */
+@Composable
+private fun AyatSelectionOverlay(
+    selectedBboxes: List<AyatBbox>,
+    renderParams: ImageRenderParams,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        selectedBboxes.forEach { bbox ->
+            val left   = renderParams.offsetX + bbox.x                   * renderParams.scaleX
+            val top    = renderParams.offsetY + bbox.y                   * renderParams.scaleY
+            val width  = bbox.width  * renderParams.scaleX
+            val height = bbox.height * renderParams.scaleY
+            val topLeft = androidx.compose.ui.geometry.Offset(left, top)
+            val rectSize = androidx.compose.ui.geometry.Size(width, height)
+
+            // Semi-transparent fill
+            drawRect(
+                color   = Color(0x44FFA726), // amber, ~27% opacity
+                topLeft = topLeft,
+                size    = rectSize,
+            )
+            // Stroke border
+            drawRect(
+                color   = Color(0xCCFF8F00), // amber, ~80% opacity
+                topLeft = topLeft,
+                size    = rectSize,
+                style   = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f),
+            )
         }
     }
 }

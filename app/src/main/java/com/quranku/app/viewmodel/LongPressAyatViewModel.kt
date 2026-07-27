@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quranku.app.domain.model.AyatBbox
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.FavoriteAddResult
 import com.quranku.app.domain.model.ImageRenderParams
@@ -34,12 +35,15 @@ sealed interface AyatContextMenuState {
      * @param screenPosition   Touch position in the outer Box's coordinate space (pixels).
      * @param isFavorited      Whether this ayat is currently in the user's favorites.
      * @param suratDisplayName Display name of the surat (e.g. "Surat 1").
+     * @param selectedBboxes   All bounding boxes for this ayat on the current page
+     *                         (an ayat may span multiple lines), in original-image pixel space.
      */
     data class Visible(
         val ayatRef: AyatRef,
         val screenPosition: Offset,
         val isFavorited: Boolean,
-        val suratDisplayName: String
+        val suratDisplayName: String,
+        val selectedBboxes: List<AyatBbox> = emptyList()
     ) : AyatContextMenuState
 }
 
@@ -121,6 +125,9 @@ class LongPressAyatViewModel(
             return
         }
 
+        // Collect all bboxes for the same ayat (may span multiple lines)
+        val allBboxesForAyat = bboxes.filter { it.surat == hit.surat && it.ayat == hit.ayat }
+
         viewModelScope.launch {
             val favorited = try {
                 favoritesRepository.isFavorited(hit.surat, hit.ayat)
@@ -129,7 +136,8 @@ class LongPressAyatViewModel(
                 ayatRef          = AyatRef(hit.surat, hit.ayat),
                 screenPosition   = screenPosition,
                 isFavorited      = favorited,
-                suratDisplayName = "Surat ${hit.surat}"
+                suratDisplayName = "Surat ${hit.surat}",
+                selectedBboxes   = allBboxesForAyat
             )
         }
     }
@@ -159,6 +167,9 @@ class LongPressAyatViewModel(
             return
         }
 
+        // Collect all bboxes for the same ayat (may span multiple lines)
+        val allBboxesForAyat = bboxes.filter { it.surat == hit.surat && it.ayat == hit.ayat }
+
         viewModelScope.launch {
             val favorited = try {
                 favoritesRepository.isFavorited(hit.surat, hit.ayat)
@@ -169,7 +180,8 @@ class LongPressAyatViewModel(
                 ayatRef          = AyatRef(hit.surat, hit.ayat),
                 screenPosition   = screenPosition,
                 isFavorited      = favorited,
-                suratDisplayName = "Surat ${hit.surat}"
+                suratDisplayName = "Surat ${hit.surat}",
+                selectedBboxes   = allBboxesForAyat
             )
         }
     }
