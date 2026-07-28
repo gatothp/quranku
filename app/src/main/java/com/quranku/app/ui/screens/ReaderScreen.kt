@@ -2,7 +2,6 @@ package com.quranku.app.ui.screens
 
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -835,23 +834,25 @@ fun ReaderScreen(
                         val suratName = currentMenuState.suratDisplayName
                         val ayat = currentMenuState.ayatRef.ayat
                         val prompt = "berdasarkan buku tafsir, asbabun nuzul, hadits dan kisah nabi, sahabat dan orang sholeh, jelaskan tafsir dari surat $suratName ayat $ayat"
-                        val intent = Intent(Intent.ACTION_SEND).apply {
+                        // Try to open ChatGPT directly; fall back to system chooser
+                        val chatGptIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, prompt)
                             setPackage("com.openai.chatgpt")
                         }
-                        // If ChatGPT is not installed, fall back to a generic chooser
-                        val resolveInfo = context.packageManager.resolveActivity(
-                            intent, PackageManager.MATCH_DEFAULT_ONLY
-                        )
-                        if (resolveInfo != null) {
-                            context.startActivity(intent)
-                        } else {
-                            val chooser = Intent.createChooser(
-                                intent.apply { setPackage(null) },
-                                "Send to…"
+                        try {
+                            context.startActivity(chatGptIntent)
+                        } catch (_: Exception) {
+                            // ChatGPT not installed — show system chooser
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, prompt)
+                                    },
+                                    "Send to…"
+                                )
                             )
-                            context.startActivity(chooser)
                         }
                         longPressAyatViewModel?.onDismiss()
                     },

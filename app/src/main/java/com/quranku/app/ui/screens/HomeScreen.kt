@@ -15,29 +15,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stars
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Text
@@ -53,38 +48,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
-import com.quranku.app.R
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.StatisticsUiState
 import com.quranku.app.viewmodel.StatisticsViewModel
 
-// ── Design-system colours (from ui.png mockup) ───────────────────────────────
+// ── Design-system colours ─────────────────────────────────────────────────────
 
-private val HeroBlueDark    = Color(0xFF1A3F8A)
-private val HeroBlueMid     = Color(0xFF2759AD)
-private val HeroGreenAccent = Color(0xFF22C47A)
-private val StatGreen       = Color(0xFF09B257)
-private val StatBlue        = Color(0xFF2376F6)
-private val StatOrange      = Color(0xFFFF8A03)
-private val BadgePurple     = Color(0xFF5E16D1)
-private val BadgeGold       = Color(0xFFFDBA2B)
-private val BadgeTeal       = Color(0xFF10B793)
-private val NavDark         = Color(0xFF182046)
-private val SurfaceTeal     = Color(0xFFF0FAF6)
-private val TextGray        = Color(0xFF9098A3)
+private val HeroDarkGreen   = Color(0xFF1B5E35)   // deep forest green (hero card)
+private val HeroMidGreen    = Color(0xFF2E7D50)   // mid green gradient
+private val HeroGoldAccent  = Color(0xFFE8A840)   // golden play button
+private val DarkGreen       = Color(0xFF1B5E35)   // icon tile background (dark)
+private val IconGreen       = Color(0xFF2E7D50)   // circle outline / icon tint
+private val GoldAccent      = Color(0xFFE8A840)   // favorites gold heart
+private val ProgressGreen   = Color(0xFF4CAF50)   // daily/weekly progress bar
+private val ProgressGold    = Color(0xFFE8A840)   // monthly progress bar
+private val CardBg          = Color(0xFFFFFFFF)   // white card surface
+private val NavDark         = Color(0xFF182046)   // dark text
+private val TextGray        = Color(0xFF9098A3)   // secondary text
+private val SectionBg       = Color(0xFFF5F5F5)   // page background
+private val IconBg          = Color(0xFFEAF4ED)   // light green icon background
 
 /**
  * Page information containing surah name, ayah range, and page number
@@ -98,13 +90,11 @@ data class PageInfo(
 /**
  * Home screen — the first screen shown when the app launches.
  *
- * Layout follows the ui.png design mockup:
- *  1. Header row        — icon + wordmark
- *  2. Hero card         — blue gradient "Continue Reading" banner with progress bar
- *  3. Quick-action row  — 3 primary circle icon buttons (Read, Search, Juz)
- *  4. Stats row         — daily / weekly / monthly pages in coloured cards
- *  5. Feature cards row — 3 secondary action cards (Statistics, Bookmarks, Settings)
- *  6. Bookmarks list    — coloured type badge rows
+ * Layout (lower 2/3 redesigned to match the green-theme mockup):
+ *  1. Header row        — logo wordmark
+ *  2. Hero card         — dark green gradient "Lanjut baca" banner
+ *  3. Nav grid card     — 3×3 grid of icon buttons in a white rounded card
+ *  4. Stats section     — "Progres tilawah" with 3 stat cards + progress bars
  */
 @Composable
 fun HomeScreen(
@@ -125,7 +115,7 @@ fun HomeScreen(
     onHelpClick: () -> Unit = {},
     onAboutClick: () -> Unit = {},
     modifier: Modifier = Modifier,
-    pageInfoProvider: (Int) -> PageInfo? = { null }, // Returns surah name, ayah range, and page
+    pageInfoProvider: (Int) -> PageInfo? = { null },
 ) {
     val statsState by statisticsViewModel.uiState.collectAsState()
 
@@ -133,9 +123,7 @@ fun HomeScreen(
         statisticsViewModel.loadStats()
     }
 
-    val backgroundColor = if (isDarkMode) Color(0xFF1B1A17) else Color.White
-    val textColor = if (isDarkMode) Color(0xFFFBF8F2) else Color.Black
-    val cardBackground = if (isDarkMode) Color(0xFF2B2A27) else Color.White
+    val backgroundColor = if (isDarkMode) Color(0xFF1B1A17) else SectionBg
 
     LazyColumn(
         modifier = modifier
@@ -143,63 +131,45 @@ fun HomeScreen(
             .background(backgroundColor),
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
-        // ── 1. Header ─────────────────────────────────────────────────────
+        // ── 1. Header ──────────────────────────────────────────────────────
         item { HomeHeader(isDarkMode = isDarkMode) }
 
-        // ── 2. Hero "Continue Reading" card ───────────────────────────────
+        // ── 2. Hero "Lanjut baca" card ─────────────────────────────────────
         item {
             HeroReadingCard(
                 lastPage = lastPage,
                 isDarkMode = isDarkMode,
                 onContinue = onContinueReading,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
                 pageInfoProvider = pageInfoProvider,
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
-        // ── 3. Quick-action circle buttons (3 primary) ────────────────────
+        // ── 3. Navigation grid card ────────────────────────────────────────
         item {
-            QuickActionRow(
-                onLastReadClick = onLastReadClick,
-                onGoToClick = onGoToClick,
-                onSearchClick = onSearchClick,
-                isDarkMode = isDarkMode,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(20.dp))
-        }
-
-        // ── 3b. Second row buttons ───────────────────────────────────────
-        item {
-            QuickActionRowTwo(
+            NavGridCard(
+                onLastReadClick  = onLastReadClick,
+                onGoToClick      = onGoToClick,
+                onSearchClick    = onSearchClick,
                 onBookmarksClick = onBookmarksClick,
                 onFavoritesClick = onFavoritesClick,
-                onJuzClick = onJuzClick,
-                isDarkMode = isDarkMode,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                onJuzClick       = onJuzClick,
+                onSettingsClick  = onSettingsClick,
+                onHelpClick      = onHelpClick,
+                onAboutClick     = onAboutClick,
+                isDarkMode       = isDarkMode,
+                modifier         = Modifier.padding(horizontal = 16.dp),
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
-        // ── 3c. Third row buttons ────────────────────────────────────────
+        // ── 4. Progres tilawah ─────────────────────────────────────────────
         item {
-            QuickActionRowThree(
-                onSettingsClick = onSettingsClick,
-                onHelpClick = onHelpClick,
-                onAboutClick = onAboutClick,
-                isDarkMode = isDarkMode,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(24.dp))
-        }
-
-        // ── 4. Reading stats cards ─────────────────────────────────────────
-        item {
-            ReadingStatsRow(
+            ProgressTilawahSection(
                 statsState = statsState,
                 isDarkMode = isDarkMode,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier   = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(24.dp))
         }
@@ -212,23 +182,17 @@ fun HomeScreen(
 private fun HomeHeader(isDarkMode: Boolean = false) {
     val context = LocalContext.current
     var logoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-
-    LaunchedEffect(Unit) {
-        try {
-            val logoFileName = "quranku-logo-text.png"
-            val stream = context.assets.open(logoFileName)
-            val bmp = BitmapFactory.decodeStream(stream)
-            stream.close()
-            if (bmp != null) logoBitmap = bmp.asImageBitmap()
-        } catch (_: Exception) {}
-    }
-
     var darkLogoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 
     LaunchedEffect(Unit) {
         try {
-            val logoFileName = "quranku-logo-text-dark.png"
-            val stream = context.assets.open(logoFileName)
+            val stream = context.assets.open("quranku-logo-text.png")
+            val bmp = BitmapFactory.decodeStream(stream)
+            stream.close()
+            if (bmp != null) logoBitmap = bmp.asImageBitmap()
+        } catch (_: Exception) {}
+        try {
+            val stream = context.assets.open("quranku-logo-text-dark.png")
             val bmp = BitmapFactory.decodeStream(stream)
             stream.close()
             if (bmp != null) darkLogoBitmap = bmp.asImageBitmap()
@@ -240,13 +204,13 @@ private fun HomeHeader(isDarkMode: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
         if (displayBitmap != null) {
             Image(
-                bitmap = displayBitmap!!,
+                bitmap = displayBitmap,
                 contentDescription = "Quranku Logo",
                 modifier = Modifier
                     .height(56.dp)
@@ -294,317 +258,381 @@ private fun HeroReadingCard(
     }
     val pageDisplay = "Halaman ${pageInfo?.pageNumber ?: lastPage}"
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(colors = listOf(HeroBlueMid, HeroBlueDark)))
-            .clickable { onContinue() },
+            .background(
+                Brush.linearGradient(colors = listOf(HeroMidGreen, HeroDarkGreen))
+            )
+            .clickable { onContinue() }
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
-            Text(
-                text = "Lanjut baca",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.75f),
-                letterSpacing = 0.5.sp,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = displayText,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = pageDisplay,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f),
-            )
-        }
-
-        // Play icon in top-right corner
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (playIcon != null) {
-                Image(
-                    bitmap = playIcon!!,
-                    contentDescription = "Play",
-                    modifier = Modifier.size(40.dp),
-                    contentScale = ContentScale.Fit,
+        Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Lanjut baca",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.75f),
+                    letterSpacing = 0.5.sp,
                 )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = "Play",
-                    tint = HeroGreenAccent,
-                    modifier = Modifier.size(40.dp),
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = displayText,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = pageDisplay,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(10.dp))
+                // Subtle gold divider line
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(2.dp)
+                        .background(HeroGoldAccent, RoundedCornerShape(1.dp))
                 )
             }
+
+            Spacer(Modifier.width(16.dp))
+
+            // Dark green play button with gold icon
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(DarkGreen),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (playIcon != null) {
+                    Image(
+                        bitmap = playIcon!!,
+                        contentDescription = "Play",
+                        modifier = Modifier.size(28.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Play",
+                        tint = HeroGoldAccent,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
         }
-    }
 }
 
-// ── Quick-Action Circle Row (3 primary buttons) ───────────────────────────────
+// ── Navigation Grid Card ──────────────────────────────────────────────────────
 
-private data class QuickAction(
-    val icon: ImageVector,
-    val label: String,
-    val color: Color,
-    val bgColor: Color,
-)
-
+/**
+ * White rounded card containing a 3×3 grid of icon navigation buttons.
+ * Icons use a light green circle background with a dark green outline/tint,
+ * matching the design mockup.
+ */
 @Composable
-private fun QuickActionRow(
+private fun NavGridCard(
     onLastReadClick: () -> Unit,
     onGoToClick: () -> Unit,
     onSearchClick: () -> Unit,
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val actions = listOf(
-        QuickAction(Icons.Default.History,             "Last Read", StatOrange,  Color(0xFFFEEFE2)),
-        QuickAction(Icons.AutoMirrored.Filled.ArrowForward, "Go To",     StatGreen,   Color(0xFFE8F7EE)),
-        QuickAction(Icons.Default.Search,              "Search",    StatBlue,    Color(0xFFE6EEFD)),
-    )
-    val callbacks = listOf(onLastReadClick, onGoToClick, onSearchClick)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        actions.forEachIndexed { idx, action ->
-            QuickActionButton(
-                action = action,
-                onClick = callbacks[idx],
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickActionRowTwo(
     onBookmarksClick: () -> Unit,
     onFavoritesClick: () -> Unit,
     onJuzClick: () -> Unit,
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val actions = listOf(
-        QuickAction(Icons.Default.Bookmark,           "Bookmarks", StatBlue,    Color(0xFFE6EEFD)),
-        QuickAction(Icons.Default.Favorite,           "Favorites", StatOrange,  Color(0xFFFEEFE2)),
-        QuickAction(Icons.Default.FormatListNumbered, "Juz",       BadgePurple, Color(0xFFF0E8FC)),
-    )
-    val callbacks = listOf(onBookmarksClick, onFavoritesClick, onJuzClick)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        actions.forEachIndexed { idx, action ->
-            QuickActionButton(
-                action = action,
-                onClick = callbacks[idx],
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickActionRowThree(
     onSettingsClick: () -> Unit,
     onHelpClick: () -> Unit,
     onAboutClick: () -> Unit,
     isDarkMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val actions = listOf(
-        QuickAction(Icons.Default.Settings,      "Settings", StatGreen,   Color(0xFFE8F7EE)),
-        QuickAction(Icons.Default.Help,          "Help",     BadgePurple, Color(0xFFF0E8FC)),
-        QuickAction(Icons.Default.Info,          "About",    StatBlue,    Color(0xFFE6EEFD)),
+    val cardBg    = if (isDarkMode) Color(0xFF2B2A27) else CardBg
+    val textColor = if (isDarkMode) Color(0xFFFBF8F2) else NavDark
+
+    data class NavItem(
+        val icon: ImageVector,
+        val label: String,
+        val iconTint: Color,
+        val iconBg: Color,
+        val onClick: () -> Unit,
     )
-    val callbacks = listOf(onSettingsClick, onHelpClick, onAboutClick)
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        actions.forEachIndexed { idx, action ->
-            QuickActionButton(
-                action = action,
-                onClick = callbacks[idx],
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
+    val items = listOf(
+        NavItem(Icons.Default.History,                       "Last Read",  IconGreen,  IconBg,                           onLastReadClick),
+        NavItem(Icons.AutoMirrored.Filled.ArrowForward,      "Go To",      IconGreen,  IconBg,                           onGoToClick),
+        NavItem(Icons.Default.Search,                        "Search",     IconGreen,  IconBg,                           onSearchClick),
+        NavItem(Icons.Default.Bookmark,                      "Bookmarks",  IconGreen,  IconBg,                           onBookmarksClick),
+        NavItem(Icons.Default.Favorite,                      "Favorites",  GoldAccent, Color(0xFFFFF8E1),                onFavoritesClick),
+        NavItem(Icons.Default.FormatListNumbered,            "Juz",        IconGreen,  IconBg,                           onJuzClick),
+        NavItem(Icons.Default.Settings,                      "Settings",   IconGreen,  IconBg,                           onSettingsClick),
+        NavItem(Icons.AutoMirrored.Filled.Help,              "Help",       IconGreen,  IconBg,                           onHelpClick),
+        NavItem(Icons.Default.Info,                          "About",      IconGreen,  IconBg,                           onAboutClick),
+    )
 
-@Composable
-private fun QuickActionButton(
-    action: QuickAction,
-    onClick: () -> Unit,
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.clickable { onClick() },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(action.bgColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.label,
-                tint = action.color,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Text(
-            text = action.label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-// ── Reading Stats Row (3 coloured stat cards) ─────────────────────────────────
-
-@Composable
-private fun ReadingStatsRow(
-    statsState: StatisticsUiState,
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // Header with icon
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFE8F7EE)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.BarChart,
-                    contentDescription = "Reading Progress",
-                    tint = StatGreen,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Text(
-                text = "Progres tilawah",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
-            )
-        }
-
-        // Three stat cards
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ReadingStatCardNew(
-                icon = Icons.Default.LocalFireDepartment,
-                value = statsState.daily.toString(),
-                label = "Hari ini",
-                sublabel = "halaman",
-                accentColor = StatGreen,
-                bgColor = Color(0xFFE8F7EE),
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-            ReadingStatCardNew(
-                icon = Icons.Default.DateRange,
-                value = statsState.weekly.toString(),
-                label = "Pekan ini",
-                sublabel = "halaman",
-                accentColor = StatBlue,
-                bgColor = Color(0xFFE6EEFD),
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-            ReadingStatCardNew(
-                icon = Icons.Default.Stars,
-                value = statsState.monthly.toString(),
-                label = "Bulan ini",
-                sublabel = "halaman",
-                accentColor = BadgePurple,
-                bgColor = Color(0xFFF0E8FC),
-                isDarkMode = isDarkMode,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReadingStatCardNew(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    sublabel: String,
-    accentColor: Color,
-    bgColor: Color,
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
     Card(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = bgColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.Black,
+            // 3 rows of 3
+            items.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    rowItems.forEach { item ->
+                        NavGridItem(
+                            icon      = item.icon,
+                            label     = item.label,
+                            iconTint  = item.iconTint,
+                            iconBg    = item.iconBg,
+                            textColor = textColor,
+                            onClick   = item.onClick,
+                            modifier  = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavGridItem(
+    icon: ImageVector,
+    label: String,
+    iconTint: Color,
+    iconBg: Color,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clickable { onClick() }
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Circle with light green background + outlined circle border feel
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(iconBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(26.dp),
             )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}
+
+// ── Progres Tilawah Section ───────────────────────────────────────────────────
+
+/**
+ * "Progres tilawah" section matching the mockup:
+ * - Header row: bar-chart icon in green tile + bold title + "Lihat detail >" link
+ * - Three stat cards side by side, each with:
+ *   - Dark green rounded-square icon tile (calendar / bar / crescent)
+ *   - Label above
+ *   - Large number in the middle
+ *   - "halaman" subtitle
+ *   - Colored progress bar
+ *   - Percentage below the bar
+ */
+@Composable
+private fun ProgressTilawahSection(
+    statsState: StatisticsUiState,
+    isDarkMode: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val titleColor = if (isDarkMode) Color(0xFFFBF8F2) else NavDark
+    val cardBg     = if (isDarkMode) Color(0xFF2B2A27) else CardBg
+
+    // Daily target 20 pages, weekly 140, monthly 600 (rough goals for % display)
+    val dailyTarget   = 20f
+    val weeklyTarget  = 30f
+    val monthlyTarget = 750f
+
+    val dailyPct   = (statsState.daily.toFloat()   / dailyTarget).coerceIn(0f, 1f)
+    val weeklyPct  = (statsState.weekly.toFloat()  / weeklyTarget).coerceIn(0f, 1f)
+    val monthlyPct = (statsState.monthly.toFloat() / monthlyTarget).coerceIn(0f, 1f)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ── Section header ─────────────────────────────────────────────────
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Bar chart icon in green tile
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.BarChart,
+                    contentDescription = null,
+                    tint = IconGreen,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.Black,
+                text = "Progres tilawah",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+                modifier = Modifier.weight(1f),
             )
-            Text(
-                text = sublabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextGray,
+
+        }
+
+        // ── Three stat cards ───────────────────────────────────────────────
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StatProgressCard(
+                label      = "Hari ini",
+                value      = statsState.daily,
+                progress   = dailyPct,
+                barColor   = ProgressGreen,
+                cardBg     = cardBg,
+                isDarkMode = isDarkMode,
+                modifier   = Modifier.weight(1f),
+            )
+            StatProgressCard(
+                label      = "Pekan ini",
+                value      = statsState.weekly,
+                progress   = weeklyPct,
+                barColor   = ProgressGreen,
+                cardBg     = cardBg,
+                isDarkMode = isDarkMode,
+                modifier   = Modifier.weight(1f),
+            )
+            StatProgressCard(
+                label      = "Bulan ini",
+                value      = statsState.monthly,
+                progress   = monthlyPct,
+                barColor   = ProgressGold,
+                cardBg     = cardBg,
+                isDarkMode = isDarkMode,
+                modifier   = Modifier.weight(1f),
             )
         }
     }
 }
 
+@Composable
+private fun StatProgressCard(
+    label: String,
+    value: Int,
+    progress: Float,          // 0f..1f
+    barColor: Color,
+    cardBg: Color,
+    isDarkMode: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val textColor    = if (isDarkMode) Color(0xFFFBF8F2) else NavDark
+    val subTextColor = if (isDarkMode) Color(0xFFAAAAAA) else TextGray
+    val pctInt       = (progress * 100).toInt()
+
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Label
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = subTextColor,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // Big number
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = textColor,
+                lineHeight = 36.sp,
+                textAlign = TextAlign.Center,
+            )
+
+            // "halaman" subtitle
+            Text(
+                text = "halaman",
+                style = MaterialTheme.typography.labelSmall,
+                color = subTextColor,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            // Progress bar
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = barColor,
+                trackColor = barColor.copy(alpha = 0.18f),
+                strokeCap = StrokeCap.Round,
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            // Percentage label
+            Text(
+                text = "$pctInt%",
+                style = MaterialTheme.typography.labelSmall,
+                color = subTextColor,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
