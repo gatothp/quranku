@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -40,10 +41,11 @@ import com.quranku.app.viewmodel.AyatContextMenuState
  * Floating context menu shown after a successful long-press on an ayat.
  *
  * Rendered as a [Popup] positioned near the touch point. Contains:
- * - A label showing the ayat reference (e.g. "Surat 1 1:1")
- * - A play audio icon button ([Icons.Outlined.PlayCircle])
- * - A translation icon button ([Icons.Outlined.Language])
- * - A favorite icon button (star-filled or star-hollow bitmap)
+ * - A label showing the ayat reference (e.g. "Al-Fatihah 1")
+ * - A play audio icon button
+ * - A translation icon button
+ * - A favorite icon button (star bitmap)
+ * - A "Ask ChatGPT" icon button (more bitmap) — last in the row
  *
  * Position is clamped to remain within the visible screen area (Requirement 5.7).
  * A [BackHandler] dismisses the menu on back-press (Requirement 5.5).
@@ -56,10 +58,12 @@ fun AyatContextMenu(
     state: AyatContextMenuState.Visible,
     starFilledBitmap: ImageBitmap?,
     starHollowBitmap: ImageBitmap?,
+    moreBitmap: ImageBitmap? = null,
     audioPlaybackState: AudioPlaybackState = AudioPlaybackState.Idle,
     onPlayAudio: () -> Unit = {},
     onTranslation: () -> Unit,
     onFavorite: () -> Unit,
+    onAskChatGpt: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     // Back-press dismisses without action (Requirement 5.5)
@@ -101,9 +105,9 @@ fun AyatContextMenu(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                // Label: "Surat N ayat:ref" format (Requirement 5.3)
+                // Label: "Al-Fatihah 1" format
                 Text(
-                    text = "${state.suratDisplayName} ${state.ayatRef.surat}:${state.ayatRef.ayat}",
+                    text = "${state.suratDisplayName} ${state.ayatRef.ayat}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -143,7 +147,7 @@ fun AyatContextMenu(
                     IconButton(onClick = onTranslation) {
                         Icon(
                             imageVector = Icons.Outlined.Language,
-                            contentDescription = "View translation for ${state.suratDisplayName} ${state.ayatRef.surat}:${state.ayatRef.ayat}"
+                            contentDescription = "View translation for ${state.suratDisplayName} ${state.ayatRef.ayat}"
                         )
                     }
 
@@ -155,6 +159,12 @@ fun AyatContextMenu(
                                 bitmap = bitmap,
                                 contentDescription = if (state.isFavorited) "Remove from favorites" else "Add to favorites",
                                 contentScale = ContentScale.Fit,
+                                colorFilter = ColorFilter.tint(
+                                    if (state.isFavorited)
+                                        MaterialTheme.colorScheme.primary
+                                    else
+                                        MaterialTheme.colorScheme.onSurface
+                                ),
                                 modifier = Modifier.size(24.dp)
                             )
                         } else {
@@ -162,6 +172,25 @@ fun AyatContextMenu(
                             Text(
                                 text = if (state.isFavorited) "★" else "☆",
                                 style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+
+                    // Ask ChatGPT icon — last in the row
+                    IconButton(onClick = onAskChatGpt) {
+                        if (moreBitmap != null) {
+                            Image(
+                                bitmap = moreBitmap,
+                                contentDescription = "Ask ChatGPT about this ayat",
+                                contentScale = ContentScale.Fit,
+                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = "Ask ChatGPT about this ayat",
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }

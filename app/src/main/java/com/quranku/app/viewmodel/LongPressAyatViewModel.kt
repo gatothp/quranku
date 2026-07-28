@@ -11,6 +11,7 @@ import com.quranku.app.domain.model.FavoriteAddResult
 import com.quranku.app.domain.model.ImageRenderParams
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.FavoritesRepository
+import com.quranku.app.domain.repository.QuranIndexRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +35,7 @@ sealed interface AyatContextMenuState {
      * @param ayatRef          The identified surat and ayat.
      * @param screenPosition   Touch position in the outer Box's coordinate space (pixels).
      * @param isFavorited      Whether this ayat is currently in the user's favorites.
-     * @param suratDisplayName Display name of the surat (e.g. "Surat 1").
+     * @param suratDisplayName Display name of the surat (e.g. "Al-Fatihah").
      * @param selectedBboxes   All bounding boxes for this ayat on the current page
      *                         (an ayat may span multiple lines), in original-image pixel space.
      */
@@ -46,6 +47,15 @@ sealed interface AyatContextMenuState {
         val selectedBboxes: List<AyatBbox> = emptyList()
     ) : AyatContextMenuState
 }
+
+/**
+ * Carries the details needed to show the "Add favorite" label dialog.
+ */
+data class PendingFavoriteAdd(
+    val surat: Int,
+    val ayat: Int,
+    val suratDisplayName: String,
+)
 
 /**
  * Result of a favorite toggle action initiated from the context menu.
@@ -71,7 +81,8 @@ sealed interface FavoriteActionResult {
  */
 class LongPressAyatViewModel(
     private val bboxRepository: BboxRepository,
-    private val favoritesRepository: FavoritesRepository
+    private val favoritesRepository: FavoritesRepository,
+    private val indexRepository: QuranIndexRepository,
 ) : ViewModel() {
 
     private val _menuState = MutableStateFlow<AyatContextMenuState>(AyatContextMenuState.Hidden)
@@ -81,6 +92,13 @@ class LongPressAyatViewModel(
      * Requirements: 10.2
      */
     val menuState: StateFlow<AyatContextMenuState> = _menuState.asStateFlow()
+
+    /**
+     * Non-null when an "add favorite" action is waiting for the user to supply a label.
+     * The UI should show a dialog and then call [confirmFavoriteAdd] or [cancelFavoriteAdd].
+     */
+    private val _pendingFavoriteAdd = MutableStateFlow<PendingFavoriteAdd?>(null)
+    val pendingFavoriteAdd: StateFlow<PendingFavoriteAdd?> = _pendingFavoriteAdd.asStateFlow()
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -136,7 +154,7 @@ class LongPressAyatViewModel(
                 ayatRef          = AyatRef(hit.surat, hit.ayat),
                 screenPosition   = screenPosition,
                 isFavorited      = favorited,
-                suratDisplayName = "Surat ${hit.surat}",
+                suratDisplayName = indexRepository.arabicSuratName(hit.surat).getOrElse { "Surat ${hit.surat}" },
                 selectedBboxes   = allBboxesForAyat
             )
         }
@@ -180,7 +198,7 @@ class LongPressAyatViewModel(
                 ayatRef          = AyatRef(hit.surat, hit.ayat),
                 screenPosition   = screenPosition,
                 isFavorited      = favorited,
-                suratDisplayName = "Surat ${hit.surat}",
+                suratDisplayName = indexRepository.arabicSuratName(hit.surat).getOrElse { "Surat ${hit.surat}" },
                 selectedBboxes   = allBboxesForAyat
             )
         }
@@ -200,10 +218,9 @@ class LongPressAyatViewModel(
 
     /**
      * Called when the Favorite icon is tapped in [AyatContextMenu].
-     * Dismisses the menu, toggles the favorite, and reports the result via [onResult].
-     *
-     * If already favorited: finds the entry by surat/ayat and deletes it.
-     * If not favorited: adds a new favorite with the default name.
+     * - If already favorited: dismisses the menu, deletes the entry, reports via [onResult].
+     * - If not favorited: dismisses the menu, emits [pendingFavoriteAdd] so the UI can
+     *   show a label dialog. Call [confirmFavoriteAdd] or [cancelFavoriteAdd] after the dialog.
      *
      * Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6
      */
@@ -212,28 +229,51 @@ class LongPressAyatViewModel(
         _menuState.value = AyatContextMenuState.Hidden
         val ref = visible.ayatRef
 
-        viewModelScope.launch {
-            val result = if (visible.isFavorited) {
-                // Find and delete existing entry
+        if (visible.isFavorited) {
+            // Toggle OFF: delete immediately
+            viewModelScope.launch {
                 val entry = try { favoritesRepository.findBySuratAyat(ref.surat, ref.ayat) } catch (_: Exception) { null }
-                if (entry != null) {
+                val result = if (entry != null) {
                     try {
                         favoritesRepository.delete(entry.id)
                         FavoriteActionResult.Removed
-                    } catch (_: Exception) {
-                        FavoriteActionResult.Error
-                    }
+                    } catch (_: Exception) { FavoriteActionResult.Error }
                 } else {
                     FavoriteActionResult.Error
                 }
-            } else {
-                when (favoritesRepository.add(ref.surat, ref.ayat, name = null)) {
-                    is FavoriteAddResult.Added       -> FavoriteActionResult.Added
-                    else                             -> FavoriteActionResult.Error
-                }
+                onResult(result)
+            }
+        } else {
+            // Toggle ON: ask user for a label first
+            _pendingFavoriteAdd.value = PendingFavoriteAdd(
+                surat = ref.surat,
+                ayat = ref.ayat,
+                suratDisplayName = visible.suratDisplayName,
+            )
+        }
+    }
+
+    /**
+     * Called by the UI after the label dialog is confirmed.
+     * Adds the favorite with the supplied [name] and reports via [onResult].
+     */
+    fun confirmFavoriteAdd(name: String?, onResult: (FavoriteActionResult) -> Unit) {
+        val pending = _pendingFavoriteAdd.value ?: return
+        _pendingFavoriteAdd.value = null
+        viewModelScope.launch {
+            val result = when (favoritesRepository.add(pending.surat, pending.ayat, name)) {
+                is FavoriteAddResult.Added -> FavoriteActionResult.Added
+                else                       -> FavoriteActionResult.Error
             }
             onResult(result)
         }
+    }
+
+    /**
+     * Called by the UI when the label dialog is cancelled.
+     */
+    fun cancelFavoriteAdd() {
+        _pendingFavoriteAdd.value = null
     }
 
     /**

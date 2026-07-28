@@ -181,7 +181,7 @@ class FavoritesRepositoryImpl(
         }
     }
 
-    private fun defaultName(surat: Int, ayat: Int) = "Surat $surat, Ayat $ayat"
+    private fun defaultName(surat: Int, ayat: Int) = "$surat:$ayat"
 
     companion object {
         const val MIN_SURAT = 1

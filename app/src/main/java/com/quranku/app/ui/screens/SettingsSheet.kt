@@ -1,12 +1,21 @@
 package com.quranku.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -31,15 +41,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quranku.app.domain.model.ReciterOption
-import kotlin.math.roundToInt
 
-/** Range and step for font size sliders. */
+/** Range for font size sliders — continuous, no steps. */
 private const val FONT_SIZE_MIN = 10f
 private const val FONT_SIZE_MAX = 36f
-private const val FONT_SIZE_STEPS = 25   // (36-10)/1 - 1 = 25 steps → 1sp increments
 
 /**
- * A [ModalBottomSheet] displaying app settings.
+ * A full-screen [ModalBottomSheet] displaying app settings.
  *
  * Settings:
  * - Translation: choose between Indonesian (Kemenag) and English (Yusuf Ali)
@@ -62,16 +70,19 @@ fun SettingsSheet(
     onReciterKeyChanged: (String) -> Unit = {},
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+    ),
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState       = sheetState,
-        modifier         = modifier,
+        modifier         = modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(top = 8.dp, bottom = 24.dp)
                 .navigationBarsPadding(),
@@ -171,26 +182,18 @@ fun SettingsSheet(
 
             // Arabic text font size
             FontSizeSlider(
+                label = "بِسْمِ ٱللَّهِ",
                 value = arabicFontSize,
                 onValueChange = onArabicFontSizeChanged,
-                preview = {
-                    Text(
-                        text = "بِسْمِ ٱللَّهِ",
-                        fontSize = arabicFontSize.sp,
-                    )
-                }
+                isArabic = true,
             )
 
             // Translation text font size
             FontSizeSlider(
+                label = "Terjemahan",
                 value = translationFontSize,
                 onValueChange = onTranslationFontSizeChanged,
-                preview = {
-                    Text(
-                        text = "Terjemahan",
-                        fontSize = translationFontSize.sp,
-                    )
-                }
+                isArabic = false,
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -212,48 +215,93 @@ fun SettingsSheet(
 }
 
 /**
- * A font-size slider row.
+ * A simple font-size slider row.
  *
- * Shows:
- * - A single row: live preview text (grows) + current size in sp (trailing)
- * - A [Slider] below, spanning [FONT_SIZE_MIN]..[FONT_SIZE_MAX] in 1sp steps
+ * Shows a preview label at its live font size on the left, the sp value on the
+ * right, and below them a continuous [Slider] with no step indicators — matching
+ * the clean large-thumb style.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FontSizeSlider(
+    label: String,
     value: Float,
     onValueChange: (Float) -> Unit,
-    preview: @Composable () -> Unit,
+    isArabic: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
     ) {
+        // Preview row: live sample text (left) + sp readout (right)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Live preview text — aligned to the left, grows to fill remaining space
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                preview()
-            }
-            // sp value on the right, vertically centered with the preview
             Text(
-                text = "${value.roundToInt()} sp",
-                style = MaterialTheme.typography.bodyMedium,
+                text = label,
+                fontSize = value.sp,
+                style = if (isArabic)
+                    MaterialTheme.typography.bodyLarge
+                else
+                    MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${value.toInt()} sp",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        // Continuous slider — no steps, slim track + small circle thumb
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val trackColor   = MaterialTheme.colorScheme.surfaceVariant
         Slider(
             value = value,
-            onValueChange = { onValueChange(it) },
+            onValueChange = onValueChange,
             valueRange = FONT_SIZE_MIN..FONT_SIZE_MAX,
-            steps = FONT_SIZE_STEPS,
+            steps = 0,
+            colors = SliderDefaults.colors(
+                thumbColor        = primaryColor,
+                activeTrackColor  = primaryColor,
+                inactiveTrackColor = trackColor,
+            ),
+            thumb = {
+                // 20dp circle — noticeably smaller than the default
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .background(color = primaryColor, shape = CircleShape)
+                )
+            },
+            track = { sliderState ->
+                // 3dp tall pill track — much slimmer than M3 default
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .size(height = 3.dp, width = 0.dp),  // height drives thickness
+                ) {
+                    // inactive (full width background)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(height = 3.dp, width = 0.dp)
+                            .background(color = trackColor, shape = RoundedCornerShape(50))
+                    )
+                    // active (fraction of width)
+                    val fraction = (value - FONT_SIZE_MIN) / (FONT_SIZE_MAX - FONT_SIZE_MIN)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(color = primaryColor, shape = RoundedCornerShape(50))
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -290,7 +338,7 @@ private fun ReciterDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
             modifier = Modifier
-                .menuAnchor()
+                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth(),
         )
 

@@ -1,6 +1,8 @@
 package com.quranku.app.ui.screens
 
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,12 +34,14 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -98,6 +102,7 @@ import com.quranku.app.ui.theme.DarkReadingMode
 import com.quranku.app.viewmodel.AyatContextMenuState
 import com.quranku.app.viewmodel.FavoriteActionResult
 import com.quranku.app.viewmodel.LongPressAyatViewModel
+import com.quranku.app.viewmodel.PendingFavoriteAdd
 import com.quranku.app.viewmodel.PageTranslationUiState
 import com.quranku.app.viewmodel.ReaderViewModel
 import com.quranku.app.viewmodel.SwipeDirection
@@ -242,6 +247,15 @@ fun ReaderScreen(
             null
         }
     }
+    val moreBitmap = remember {
+        try {
+            context.assets.open("more.png").use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     // ── Top bar visibility (toggles on content tap) ───────────────────────────
     var topBarVisible by remember { mutableStateOf(true) }
@@ -258,6 +272,9 @@ fun ReaderScreen(
 
     // Context menu state from LongPressAyatViewModel
     val menuState by (longPressAyatViewModel?.menuState ?: MutableStateFlow<AyatContextMenuState>(AyatContextMenuState.Hidden)).collectAsStateWithLifecycle()
+
+    // Pending "add favorite" waiting for user to supply a label
+    val pendingFavoriteAdd by (longPressAyatViewModel?.pendingFavoriteAdd ?: MutableStateFlow<PendingFavoriteAdd?>(null)).collectAsStateWithLifecycle()
 
     // ── Immersive mode: hide/show system bars in sync with top bar ────────────
     val view = LocalView.current
@@ -761,6 +778,28 @@ fun ReaderScreen(
                 }
             }
 
+            // ── Add-favorite label dialog ─────────────────────────────────────
+            pendingFavoriteAdd?.let { pending ->
+                AddFavoriteLabelDialog(
+                    suratDisplayName = pending.suratDisplayName,
+                    ayat = pending.ayat,
+                    onConfirm = { label ->
+                        longPressAyatViewModel?.confirmFavoriteAdd(label) { result ->
+                            scope.launch {
+                                when (result) {
+                                    FavoriteActionResult.Added ->
+                                        snackbarHostState.showSnackbar("Ayat added to favorites.")
+                                    FavoriteActionResult.Error ->
+                                        snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    },
+                    onDismiss = { longPressAyatViewModel?.cancelFavoriteAdd() }
+                )
+            }
+
             // ── Ayat context menu overlay ─────────────────────────────────────────
             val currentMenuState = menuState
             if (currentMenuState is AyatContextMenuState.Visible) {
@@ -768,6 +807,7 @@ fun ReaderScreen(
                     state = currentMenuState,
                     starFilledBitmap = starFilledBitmap,
                     starHollowBitmap = starHollowBitmap,
+                    moreBitmap = moreBitmap,
                     audioPlaybackState = audioPlaybackState,
                     onPlayAudio = {
                         onPlayAyatAudio(currentMenuState.ayatRef.surat, currentMenuState.ayatRef.ayat)
@@ -791,6 +831,30 @@ fun ReaderScreen(
                             }
                         }
                     },
+                    onAskChatGpt = {
+                        val suratName = currentMenuState.suratDisplayName
+                        val ayat = currentMenuState.ayatRef.ayat
+                        val prompt = "berdasarkan buku tafsir, asbabun nuzul, hadits dan kisah nabi, sahabat dan orang sholeh, jelaskan tafsir dari surat $suratName ayat $ayat"
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, prompt)
+                            setPackage("com.openai.chatgpt")
+                        }
+                        // If ChatGPT is not installed, fall back to a generic chooser
+                        val resolveInfo = context.packageManager.resolveActivity(
+                            intent, PackageManager.MATCH_DEFAULT_ONLY
+                        )
+                        if (resolveInfo != null) {
+                            context.startActivity(intent)
+                        } else {
+                            val chooser = Intent.createChooser(
+                                intent.apply { setPackage(null) },
+                                "Send to…"
+                            )
+                            context.startActivity(chooser)
+                        }
+                        longPressAyatViewModel?.onDismiss()
+                    },
                     onDismiss = {
                         longPressAyatViewModel?.onDismiss()
                     }
@@ -798,6 +862,69 @@ fun ReaderScreen(
             }
         }
     }
+}
+
+// ── Add-favorite label dialog ─────────────────────────────────────────────────
+
+/**
+ * Dialog shown when the user taps the star on an un-favorited ayat.
+ * Lets the user type a label before saving. Leaving it empty uses the default name.
+ */
+@Composable
+private fun AddFavoriteLabelDialog(
+    suratDisplayName: String,
+    ayat: Int,
+    onConfirm: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var labelText by remember { mutableStateOf("") }
+    val isNameTooLong = labelText.length > 50
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Add to favorites",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "$suratDisplayName $ayat",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = labelText,
+                    onValueChange = { if (it.length <= 51) labelText = it },
+                    label = { Text("Label (optional)") },
+                    placeholder = { Text("$suratDisplayName $ayat") },
+                    singleLine = true,
+                    isError = isNameTooLong,
+                    supportingText = {
+                        if (isNameTooLong) {
+                            Text(
+                                "Max 50 characters",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = { onConfirm(labelText.trim().ifEmpty { null }) },
+                enabled = !isNameTooLong,
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────

@@ -9,12 +9,16 @@ package com.quranku.app.domain.model
  * URL format: https://everyayah.com/data/{urlKey}/{SSS}{AAA}.mp3
  *   SSS = zero-padded surat number (3 digits)
  *   AAA = zero-padded ayat number (3 digits)
+ *
+ * Entries are ordered alphabetically by display name.
  */
 enum class ReciterOption(
     val displayName: String,
     val urlKey: String,
 ) {
+    HUSSARY("Mahmoud K. Al-Hussary", "Husary_128kbps"),
     ALAFASY("Mishary Rashid Alafasy", "Alafasy_128kbps"),
+    MINSHAWI("Muhammad S. Al-Minshawi", "Minshawy_Murattal_128kbps"),
     GHAMADI("Saad al-Ghamdi", "Ghamadi_40kbps"),
 }
 

@@ -59,13 +59,15 @@ class ViewModelFactory(
 
         modelClass.isAssignableFrom(FavoritesViewModel::class.java) ->
             FavoritesViewModel(
-                favoritesRepository = app.favoritesRepository
+                favoritesRepository = app.favoritesRepository,
+                indexRepository     = app.quranIndexRepository,
             ) as T
 
         modelClass.isAssignableFrom(LongPressAyatViewModel::class.java) ->
             LongPressAyatViewModel(
                 bboxRepository      = app.bboxRepository,
-                favoritesRepository = app.favoritesRepository
+                favoritesRepository = app.favoritesRepository,
+                indexRepository     = app.quranIndexRepository,
             ) as T
 
         modelClass.isAssignableFrom(LastReadViewModel::class.java) ->

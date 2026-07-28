@@ -107,6 +107,7 @@ fun FavoritesScreen(
         onDismissDeleteError = { viewModel.clearDeleteError() },
         onDismissNameTooLong = { viewModel.clearNameTooLong() },
         onDismissSuccessMessage = { viewModel.clearSuccessMessage() },
+        suratName = { surat -> viewModel.suratName(surat) },
         onDismiss = onDismiss,
     )
 }
@@ -141,6 +142,7 @@ private fun FavoritesScreenContent(
     onDismissDeleteError: () -> Unit,
     onDismissNameTooLong: () -> Unit,
     onDismissSuccessMessage: () -> Unit,
+    suratName: (Int) -> String,
     onDismiss: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -210,6 +212,7 @@ private fun FavoritesScreenContent(
                 ) { index, entry ->
                     FavoriteListRow(
                         entry = entry,
+                        suratDisplayName = suratName(entry.surat),
                         bandColor = if (index % 2 == 0) bandOdd else bandEven,
                         onClick = { onNavigate(entry) },
                         onRename = { renameTargetEntry = entry },
@@ -251,6 +254,7 @@ private fun FavoritesScreenContent(
 @Composable
 private fun FavoriteListRow(
     entry: FavoriteEntry,
+    suratDisplayName: String,
     bandColor: Color,
     onClick: () -> Unit,
     onRename: () -> Unit,
@@ -262,7 +266,7 @@ private fun FavoriteListRow(
         headlineContent = { Text(entry.name) },
         supportingContent = {
             Text(
-                text = "Surat ${entry.surat}, Ayat ${entry.ayat}",
+                text = "$suratDisplayName ${entry.ayat}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -270,7 +274,7 @@ private fun FavoriteListRow(
         leadingContent = {
             Icon(
                 imageVector = Icons.Outlined.Star,
-                contentDescription = "Favorite: Surat ${entry.surat}, Ayat ${entry.ayat}",
+                contentDescription = "Favorite: $suratDisplayName ${entry.ayat}",
                 tint = MaterialTheme.colorScheme.primary
             )
         },

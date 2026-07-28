@@ -8,6 +8,7 @@ import com.quranku.app.domain.model.FavoriteDeleteResult
 import com.quranku.app.domain.model.FavoriteEntry
 import com.quranku.app.domain.model.FavoriteRenameResult
 import com.quranku.app.domain.repository.FavoritesRepository
+import com.quranku.app.domain.repository.QuranIndexRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +31,8 @@ import kotlinx.coroutines.launch
  * Requirements: 1, 2, 3, 4, 5, 6, 7
  */
 class FavoritesViewModel(
-    private val favoritesRepository: FavoritesRepository
+    private val favoritesRepository: FavoritesRepository,
+    private val indexRepository: QuranIndexRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FavoritesUiState())
@@ -83,7 +85,8 @@ class FavoritesViewModel(
             when (result) {
                 is FavoriteAddResult.Added -> {
                     _uiState.update { it.copy(addError = false) }
-                    _uiState.update { it.copy(successMessage = "Surat $surat, Ayat $ayat added to favorites") }
+                    val name = indexRepository.arabicSuratName(surat).getOrElse { "Surat $surat" }
+                    _uiState.update { it.copy(successMessage = "$name $ayat added to favorites") }
                 }
                 is FavoriteAddResult.InvalidAyat, is FavoriteAddResult.DatabaseError -> {
                     _uiState.update { it.copy(addError = true) }
@@ -201,4 +204,11 @@ class FavoritesViewModel(
     fun isAyatFavorited(surat: Int, ayat: Int): Boolean {
         return _uiState.value.favorites.any { it.surat == surat && it.ayat == ayat }
     }
+
+    /**
+     * Returns the transliterated surat name for [surat] (e.g. "Al-Fatihah"),
+     * falling back to "Surat N" if the index hasn't been loaded yet.
+     */
+    fun suratName(surat: Int): String =
+        indexRepository.arabicSuratName(surat).getOrElse { "Surat $surat" }
 }
