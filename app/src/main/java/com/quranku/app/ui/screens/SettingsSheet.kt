@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quranku.app.domain.model.ReciterOption
@@ -63,11 +65,13 @@ fun SettingsSheet(
     arabicFontSize: Float,
     translationFontSize: Float,
     reciterKey: String = ReciterOption.ALAFASY.urlKey,
+    targetPagesPerDay: Int = 10,
     onTranslationLanguageChanged: (String) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
     onArabicFontSizeChanged: (Float) -> Unit,
     onTranslationFontSizeChanged: (Float) -> Unit,
     onReciterKeyChanged: (String) -> Unit = {},
+    onTargetPagesPerDayChanged: (Int) -> Unit = {},
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(
@@ -209,6 +213,36 @@ fun SettingsSheet(
             ReciterDropdown(
                 reciterKey = reciterKey,
                 onReciterKeyChanged = onReciterKeyChanged,
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            // ── Progres Tilawah section ───────────────────────────────────
+            Text(
+                text = "Progres Tilawah",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 8.dp, top = 4.dp),
+            )
+
+            // Target halaman per hari
+            var targetText by remember(targetPagesPerDay) {
+                mutableStateOf(targetPagesPerDay.toString())
+            }
+            OutlinedTextField(
+                value = targetText,
+                onValueChange = { v ->
+                    targetText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n > 0) onTargetPagesPerDayChanged(n)
+                    }
+                },
+                label = { Text("Target halaman per hari") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
             )
         }
     }

@@ -1,14 +1,20 @@
 package com.quranku.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -169,29 +175,37 @@ fun GoToAyatSheet(
                         modifier          = Modifier.fillMaxWidth(),
                     )
                     
-                    // Suggestions dropdown
+                    // Inline suggestions list — avoids DropdownMenu stealing focus/keyboard
                     if (showSuratSuggestions && suratSuggestions.isNotEmpty()) {
-                        androidx.compose.material3.DropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { showSuratSuggestions = false },
-                            modifier = Modifier.fillMaxWidth(0.7f)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 200.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                         ) {
-                            suratSuggestions.take(10).forEach { (suratNum, displayOption) ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(displayOption) },
-                                    onClick = {
-                                        suratDisplayText = displayOption
-                                        suratInput = suratNum.toString()
-                                        showSuratSuggestions = false
-                                        focusManager.clearFocus()
-                                        // Sync: surat → page with current ayat
-                                        val ayat = ayatInput.toIntOrNull() ?: 1
-                                        val page = pageForAyat(suratNum, ayat)
-                                        if (page != null) {
-                                            pageInput = page.toString()
-                                        }
-                                    }
-                                )
+                            Column(
+                                modifier = Modifier.verticalScroll(rememberScrollState())
+                            ) {
+                                suratSuggestions.take(10).forEach { (suratNum, displayOption) ->
+                                    Text(
+                                        text = displayOption,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                suratDisplayText = displayOption
+                                                suratInput = suratNum.toString()
+                                                showSuratSuggestions = false
+                                                // Sync: surat → page with current ayat
+                                                val ayat = ayatInput.toIntOrNull() ?: 1
+                                                val page = pageForAyat(suratNum, ayat)
+                                                if (page != null) {
+                                                    pageInput = page.toString()
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
                         }
                     }

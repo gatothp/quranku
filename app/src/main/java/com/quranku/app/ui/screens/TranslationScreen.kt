@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,13 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -32,8 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -50,22 +50,17 @@ import com.quranku.app.viewmodel.TranslationViewModel
 /**
  * A [ModalBottomSheet] displaying the Indonesian Kemenag translation for a single ayat.
  *
- * **Header** (Requirement 8.3): surat number, Indonesian Surat_Name, ayat number, and
- * the page on which the ayat begins.
+ * **Header** (Requirement 8.3): Arabic surat name and ayat number, with a copy icon
+ * in the upper-right corner to copy the Arabic text and translation to the clipboard.
  *
  * **Body**: the translation paragraph rendered in `bodyMedium`.
  *
- * **Open page button** (Requirement 8.4): tapping it calls [onOpenPage] with the page
- * number so the host can navigate the reader to that page, then dismisses the sheet.
- *
  * **Unavailable state** (Requirement 8.5): when the translation file is missing, an
- * inline "Translation unavailable for this ayat." message is shown; the "Open page"
- * button remains available so the reader can still navigate.
+ * inline "Translation unavailable for this ayat." message is shown.
  *
- * Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
+ * Requirements: 8.1, 8.2, 8.3, 8.5
  *
  * @param translationViewModel The [TranslationViewModel] driving this sheet.
- * @param onOpenPage           Called with the page number when the reader taps "Open page".
  * @param onDismiss            Called when the sheet should be dismissed.
  * @param sheetState           Optional externally-managed [SheetState].
  */
@@ -73,7 +68,7 @@ import com.quranku.app.viewmodel.TranslationViewModel
 @Composable
 fun SingleAyatTranslationSheet(
     translationViewModel: TranslationViewModel,
-    onOpenPage: (page: Int) -> Unit,
+    onOpenPage: (page: Int) -> Unit = {},
     onDismiss: () -> Unit,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
@@ -91,11 +86,6 @@ fun SingleAyatTranslationSheet(
             uiState = uiState,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
-            onOpenPage = { page ->
-                translationViewModel.onOpenPageHandled()
-                onOpenPage(page)
-                onDismiss()
-            },
         )
     }
 }
@@ -104,24 +94,27 @@ fun SingleAyatTranslationSheet(
  * Inner content of the per-ayat translation sheet, extracted so it can be used in
  * Compose Previews and tested independently of the [ModalBottomSheet] scaffold.
  *
- * Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
+ * Requirements: 8.1, 8.2, 8.3, 8.5
  */
 @Composable
 internal fun SingleAyatSheetContent(
     uiState: SingleAyatUiState,
-    onOpenPage: (page: Int) -> Unit,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .padding(top = 8.dp, bottom = 24.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    val clipboardManager = LocalClipboardManager.current
+    val toastState = rememberCopyToastState()
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 24.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         when (uiState) {
             is SingleAyatUiState.Loading -> {
                 // Centered progress indicator while I/O is running
@@ -140,12 +133,22 @@ internal fun SingleAyatSheetContent(
             }
 
             is SingleAyatUiState.Success -> {
-                // Header: Arabic surat name and ayat number (Req 8.3)
+                // Header with copy icon (Req 8.3)
                 AyatHeader(
                     surat = uiState.surat,
                     arabicSuratName = uiState.arabicSuratName,
                     ayat = uiState.ayat,
                     page = uiState.page,
+                    onCopy = {
+                        val header = "${uiState.arabicSuratName} ${uiState.ayat}\n"
+                        val arabic = uiState.arabicText?.let { "$it\n" } ?: ""
+                        clipboardManager.setText(
+                            AnnotatedString("$header$arabic${uiState.translationText}")
+                        )
+                        toastState.show(
+                            "${uiState.arabicSuratName} ${uiState.ayat} dikopi"
+                        )
+                    },
                 )
 
                 // Arabic Uthmani text (right-to-left, shown before translation)
@@ -170,12 +173,6 @@ internal fun SingleAyatSheetContent(
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-
-                // "Open page" button (Requirement 8.4)
-                OpenPageButton(
-                    page = uiState.page,
-                    onOpenPage = onOpenPage,
-                )
             }
 
             is SingleAyatUiState.Unavailable -> {
@@ -193,12 +190,6 @@ internal fun SingleAyatSheetContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                // "Open page" still available even when translation is missing (Req 8.4)
-                OpenPageButton(
-                    page = uiState.page,
-                    onOpenPage = onOpenPage,
-                )
             }
 
             is SingleAyatUiState.Error -> {
@@ -210,7 +201,9 @@ internal fun SingleAyatSheetContent(
                 )
             }
         }
-    }
+        } // Column
+        CopyToast(state = toastState)
+    } // Box
 }
 
 // ── Per-page scrollable sheet ─────────────────────────────────────────────────
@@ -335,63 +328,58 @@ internal fun PageTranslationSheetContent(
 /**
  * Scrollable list of [PageAyatItem] entries for the per-page translation view.
  *
- * Each item is a [PageAyatRow] showing the ayat header and translation text (or
- * "unavailable" for missing files). Items are separated by a hairline divider.
+ * The copy-all icon is rendered inside the first ayat row's header, aligned to the
+ * right of the surat/ayat name — the same row the user sees at the top of the sheet.
  *
  * Requirements: 8.5, 8.6, 8.7
  */
 @Composable
 private fun PageTranslationList(
     items: List<PageAyatItem>,
+    page: Int = 0,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
-    // Sheet title
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = "Page translation",
-            style = MaterialTheme.typography.titleMedium,
-        )
+    val clipboardManager = LocalClipboardManager.current
+    val toastState = rememberCopyToastState()
+
+    val onCopyAll: () -> Unit = {
+        val text = items.joinToString("\n\n") { item ->
+            val header = "${item.arabicSuratName} ${item.ayat}"
+            val arabic = item.arabicText?.let { "\n$it" } ?: ""
+            val translation = item.translationText
+                ?: "Translation unavailable for this ayat."
+            "$header$arabic\n$translation"
+        }
+        clipboardManager.setText(AnnotatedString(text))
+        if (page > 0) toastState.show("Halaman $page dikopi")
     }
 
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        items(
-            items = items,
-            key = { "${it.surat}:${it.ayat}" },
-        ) { item ->
-            PageAyatRow(
-                item = item,
-                arabicFontSize = arabicFontSize,
-                translationFontSize = translationFontSize,
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            items(
+                items = items,
+                key = { "${it.surat}:${it.ayat}" },
+            ) { item ->
+                PageAyatRow(
+                    item = item,
+                    arabicFontSize = arabicFontSize,
+                    translationFontSize = translationFontSize,
+                    onCopyAll = if (item === items.firstOrNull()) onCopyAll else null,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
         }
+        CopyToast(state = toastState)
     }
 }
 
@@ -399,7 +387,8 @@ private fun PageTranslationList(
  * A single row in the per-page translation list.
  *
  * Shows:
- * - **Header** (Requirement 8.7): Arabic surat name and ayat number.
+ * - **Header** (Requirement 8.7): Arabic surat name and ayat number, with an optional
+ *   copy-all [IconButton] on the right (only shown for the first row).
  * - **Translation text** (bodyMedium): the translation paragraph, or an inline
  *   "Translation unavailable for this ayat." message when [PageAyatItem.translationText]
  *   is null (Requirement 8.5).
@@ -411,6 +400,7 @@ private fun PageAyatRow(
     item: PageAyatItem,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
+    onCopyAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -419,13 +409,31 @@ private fun PageAyatRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Header: Arabic surat name and ayat number (Requirement 8.7)
-        Text(
-            text = "${item.arabicSuratName} ${item.ayat}",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-        )
+        // Header row: surat+ayat name on the left, optional copy icon on the right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${item.arabicSuratName} ${item.ayat}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (onCopyAll != null) {
+                IconButton(
+                    onClick = onCopyAll,
+                    modifier = Modifier.semantics { contentDescription = "Copy all translations" },
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
         // Arabic Uthmani text (right-to-left, shown before translation)
         if (item.arabicText != null) {
@@ -467,8 +475,9 @@ private fun PageAyatRow(
 /**
  * Ayat header block used in both the per-ayat sheet and the per-page list.
  *
- * Renders the format: "{arabicSuratName} {ayat}"
- * Example: "An-Nisaa 176"
+ * Renders the ayat reference as "{arabicSuratName} {ayat}" on the left, with an
+ * optional copy [IconButton] aligned to the right. The copy icon copies the Arabic
+ * text and translation to the clipboard when [onCopy] is provided.
  *
  * Requirement 8.3, 8.7
  */
@@ -478,24 +487,42 @@ internal fun AyatHeader(
     arabicSuratName: String,
     ayat: Int,
     page: Int,
+    onCopy: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = "$arabicSuratName $ayat",
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-        fontWeight = FontWeight.Bold,
+    Row(
         modifier = modifier.fillMaxWidth(),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "$arabicSuratName $ayat",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        if (onCopy != null) {
+            IconButton(
+                onClick = onCopy,
+                modifier = Modifier.semantics { contentDescription = "Copy ayat and translation" },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 /**
- * "Open page" button that triggers navigation to the page where the ayat begins.
+ * "Open page" button kept as a no-op stub; navigation is no longer exposed in the
+ * single-ayat sheet. Retained here to avoid breaking any callers that were compiled
+ * against the previous API surface.
  *
- * Uses a [Button] with a leading open-in-new icon so the action is clearly distinct
- * from dismissal.
- *
- * Requirement 8.4
+ * @suppress use direct navigation instead
  */
 @Composable
 internal fun OpenPageButton(
@@ -503,22 +530,7 @@ internal fun OpenPageButton(
     onOpenPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Button(
-        onClick = { onOpenPage(page) },
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = "Open page $page" },
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-            contentDescription = null,
-            modifier = Modifier
-                .size(18.dp)
-                .padding(end = 2.dp),
-        )
-        Spacer(modifier = Modifier.size(6.dp))
-        Text("Open page $page")
-    }
+    // Intentionally empty — button removed from single-ayat sheet per design update.
 }
 
 // ── Full-screen Translation screen (for per-ayat view opened from Search) ─────
@@ -528,20 +540,20 @@ internal fun OpenPageButton(
  * from a Search result (Requirement 8.2) and there is enough content to merit a full
  * screen (e.g., long translations).
  *
- * Provides the same header, translation text, and "Open page" action as the
+ * Provides the same header (with copy icon), Arabic text, and translation as the
  * [SingleAyatTranslationSheet], but inside a scrollable full-screen [Surface] with a
  * back affordance.
  *
- * Requirements: 8.1, 8.2, 8.3, 8.4, 8.5
+ * Requirements: 8.1, 8.2, 8.3, 8.5
  *
  * @param translationViewModel The [TranslationViewModel] driving this screen.
- * @param onOpenPage           Called with the page number when the reader taps "Open page".
+ * @param onOpenPage           Unused; kept for API compatibility.
  * @param onNavigateUp         Called when the reader presses the back arrow.
  */
 @Composable
 fun SingleAyatTranslationScreen(
     translationViewModel: TranslationViewModel,
-    onOpenPage: (page: Int) -> Unit,
+    onOpenPage: (page: Int) -> Unit = {},
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -559,10 +571,6 @@ fun SingleAyatTranslationScreen(
             item {
                 SingleAyatSheetContent(
                     uiState = uiState,
-                    onOpenPage = { page ->
-                        translationViewModel.onOpenPageHandled()
-                        onOpenPage(page)
-                    },
                 )
             }
         }

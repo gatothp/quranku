@@ -76,12 +76,32 @@ class BookmarkRepositoryImpl(
             dao.insertTilawah(TilawahBookmarkEntity(page = page, name = resolvedName))
         }
 
-        // Record a Reading_Event only on a strictly-forward advance
-        if (previousPage != null && page > previousPage) {
-            readingStatsRepository.recordReadingEvent(
-                pagesRead = page - previousPage,
-                date      = LocalDate.now()
-            )
+        // Record a Reading_Event for forward advances, including wrap-around past page 604.
+        //
+        // Wrap-around detection: if the new page is less than the previous page but the
+        // gap backwards is more than half the Quran (300 pages), we treat this as the user
+        // finishing near page 604 and continuing from the beginning, NOT as a backward move.
+        //
+        //   Normal forward:   previousPage=300 → page=310  → +10 pages
+        //   Wrap-around:      previousPage=598 → page=10   → (604-598)+10 = 16 pages
+        //   Backward (review): previousPage=300 → page=200 → no event recorded
+        if (previousPage != null) {
+            val pagesRead = if (page > previousPage) {
+                // Simple forward advance
+                page - previousPage
+            } else if (previousPage - page > QURAN_HALF_PAGES) {
+                // Wrap-around: user passed page 604 and continued from near the start
+                (QURAN_TOTAL_PAGES - previousPage) + page
+            } else {
+                // Genuine backward move — no event
+                0
+            }
+            if (pagesRead > 0) {
+                readingStatsRepository.recordReadingEvent(
+                    pagesRead = pagesRead,
+                    date      = LocalDate.now()
+                )
+            }
         }
 
         return dao.getTilawahBookmark()!!.toEntry()
@@ -179,8 +199,10 @@ class BookmarkRepositoryImpl(
     }
 
     companion object {
-        const val MAX_NAME_LEN       = 50
-        const val MAX_USER_BOOKMARKS = 4
+        const val MAX_NAME_LEN         = 50
+        const val MAX_USER_BOOKMARKS   = 4
         const val DEFAULT_TILAWAH_NAME = "Tilawah"
+        const val QURAN_TOTAL_PAGES    = 604
+        const val QURAN_HALF_PAGES     = QURAN_TOTAL_PAGES / 2   // 302 — wrap threshold
     }
 }

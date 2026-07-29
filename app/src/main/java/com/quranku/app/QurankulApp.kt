@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.quranku.app.ui.screens.AboutScreen
 import com.quranku.app.ui.screens.AudioRangeSheet
 import com.quranku.app.ui.screens.PageAyatRange
 import com.quranku.app.ui.screens.BookmarkAddRenameSheet
@@ -68,6 +69,7 @@ private enum class Screen {
     SURAT_JUZ,
     SEARCH,
     LAST_READ,
+    ABOUT,
 }
 
 /**
@@ -139,6 +141,7 @@ fun QurankulApp() {
     val arabicFontSize by app.settingsRepository.arabicFontSize.collectAsState(initial = 18f)
     val translationFontSize by app.settingsRepository.translationFontSize.collectAsState(initial = 14f)
     val reciterKey by app.settingsRepository.reciterKey.collectAsState(initial = "Alafasy_128kbps")
+    val targetPagesPerDay by app.settingsRepository.targetPagesPerDay.collectAsState(initial = 10)
     val audioPlaybackState by audioVm.playbackState.collectAsState()
     val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()    // Apply orientation lock
     val activity = context as? android.app.Activity
@@ -318,7 +321,7 @@ fun QurankulApp() {
                 onSyncClick         = {},
                 onSettingsClick     = { showSettingsSheet = true },
                 onHelpClick         = {},
-                onAboutClick        = {},
+                onAboutClick        = { currentScreen = Screen.ABOUT },
                 pageInfoProvider    = { page ->
                     if (!indexLoaded) {
                         null
@@ -508,6 +511,14 @@ fun QurankulApp() {
                 onDismiss = { currentScreen = Screen.HOME }
             )
         }
+
+        Screen.ABOUT -> {
+            BackHandler { currentScreen = Screen.HOME }
+            AboutScreen(
+                onDismiss = { currentScreen = Screen.HOME },
+                modifier  = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     // ── Overlay sheets ────────────────────────────────────────────────────────
@@ -577,6 +588,7 @@ fun QurankulApp() {
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
             reciterKey = reciterKey,
+            targetPagesPerDay = targetPagesPerDay,
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
             },
@@ -591,6 +603,9 @@ fun QurankulApp() {
             },
             onReciterKeyChanged = { key ->
                 scope.launch { app.settingsRepository.setReciterKey(key) }
+            },
+            onTargetPagesPerDayChanged = { pages ->
+                scope.launch { app.settingsRepository.setTargetPagesPerDay(pages) }
             },
             onDismissRequest = { showSettingsSheet = false }
         )

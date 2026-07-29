@@ -36,6 +36,7 @@ class SettingsRepositoryImpl(
         val ARABIC_FONT_SIZE = floatPreferencesKey("arabic_font_size")
         val TRANSLATION_FONT_SIZE = floatPreferencesKey("translation_font_size")
         val RECITER_KEY = stringPreferencesKey("reciter_key")
+        val TARGET_PAGES_PER_DAY = intPreferencesKey("target_pages_per_day")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -50,6 +51,7 @@ class SettingsRepositoryImpl(
         const val DEFAULT_ARABIC_FONT_SIZE = 18f
         const val DEFAULT_TRANSLATION_FONT_SIZE = 14f
         const val DEFAULT_RECITER_KEY = "Alafasy_128kbps"
+        const val DEFAULT_TARGET_PAGES_PER_DAY = 10
     }
 
     // ── Flows (Requirements 1.5, 9.5, 11.4) ──────────────────────────────────
@@ -187,6 +189,18 @@ class SettingsRepositoryImpl(
     override suspend fun setTranslationFontSize(size: Float) {
         dataStore.edit { prefs ->
             prefs[Keys.TRANSLATION_FONT_SIZE] = size
+        }
+    }
+
+    // ── Progres Tilawah settings ──────────────────────────────────────────────
+
+    override val targetPagesPerDay: Flow<Int> = dataStore.data.map { prefs ->
+        prefs[Keys.TARGET_PAGES_PER_DAY] ?: DEFAULT_TARGET_PAGES_PER_DAY
+    }
+
+    override suspend fun setTargetPagesPerDay(pages: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TARGET_PAGES_PER_DAY] = pages
         }
     }
 

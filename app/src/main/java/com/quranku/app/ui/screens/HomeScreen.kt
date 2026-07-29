@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
+import com.quranku.app.viewmodel.ProgressLevel
+import com.quranku.app.viewmodel.progressLevel
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.StatisticsUiState
 import com.quranku.app.viewmodel.StatisticsViewModel
@@ -70,8 +72,9 @@ private val HeroGoldAccent  = Color(0xFFE8A840)   // golden play button
 private val DarkGreen       = Color(0xFF1B5E35)   // icon tile background (dark)
 private val IconGreen       = Color(0xFF2E7D50)   // circle outline / icon tint
 private val GoldAccent      = Color(0xFFE8A840)   // favorites gold heart
-private val ProgressGreen   = Color(0xFF4CAF50)   // daily/weekly progress bar
-private val ProgressGold    = Color(0xFFE8A840)   // monthly progress bar
+private val ProgressGreen   = Color(0xFF4CAF50)   // ≥80% progress bar
+private val ProgressOrange  = Color(0xFFFF9800)   // 50–79% progress bar
+private val ProgressRed     = Color(0xFFF44336)   // <50% progress bar
 private val CardBg          = Color(0xFFFFFFFF)   // white card surface
 private val NavDark         = Color(0xFF182046)   // dark text
 private val TextGray        = Color(0xFF9098A3)   // secondary text
@@ -474,14 +477,11 @@ private fun ProgressTilawahSection(
     val titleColor = if (isDarkMode) Color(0xFFFBF8F2) else NavDark
     val cardBg     = if (isDarkMode) Color(0xFF2B2A27) else CardBg
 
-    // Daily target 20 pages, weekly 140, monthly 600 (rough goals for % display)
-    val dailyTarget   = 20f
-    val weeklyTarget  = 30f
-    val monthlyTarget = 750f
-
-    val dailyPct   = (statsState.daily.toFloat()   / dailyTarget).coerceIn(0f, 1f)
-    val weeklyPct  = (statsState.weekly.toFloat()  / weeklyTarget).coerceIn(0f, 1f)
-    val monthlyPct = (statsState.monthly.toFloat() / monthlyTarget).coerceIn(0f, 1f)
+    fun barColor(pct: Float): Color = when (progressLevel(pct)) {
+        ProgressLevel.GREEN  -> ProgressGreen
+        ProgressLevel.ORANGE -> ProgressOrange
+        ProgressLevel.RED    -> ProgressRed
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -492,7 +492,6 @@ private fun ProgressTilawahSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Bar chart icon in green tile
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -509,13 +508,11 @@ private fun ProgressTilawahSection(
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "Progres tilawah",
+                text = "Tilawahku",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = titleColor,
-                modifier = Modifier.weight(1f),
             )
-
         }
 
         // ── Three stat cards ───────────────────────────────────────────────
@@ -526,8 +523,8 @@ private fun ProgressTilawahSection(
             StatProgressCard(
                 label      = "Hari ini",
                 value      = statsState.daily,
-                progress   = dailyPct,
-                barColor   = ProgressGreen,
+                progress   = statsState.dailyPct,
+                barColor   = barColor(statsState.dailyPct),
                 cardBg     = cardBg,
                 isDarkMode = isDarkMode,
                 modifier   = Modifier.weight(1f),
@@ -535,8 +532,8 @@ private fun ProgressTilawahSection(
             StatProgressCard(
                 label      = "Pekan ini",
                 value      = statsState.weekly,
-                progress   = weeklyPct,
-                barColor   = ProgressGreen,
+                progress   = statsState.weeklyPct,
+                barColor   = barColor(statsState.weeklyPct),
                 cardBg     = cardBg,
                 isDarkMode = isDarkMode,
                 modifier   = Modifier.weight(1f),
@@ -544,8 +541,8 @@ private fun ProgressTilawahSection(
             StatProgressCard(
                 label      = "Bulan ini",
                 value      = statsState.monthly,
-                progress   = monthlyPct,
-                barColor   = ProgressGold,
+                progress   = statsState.monthlyPct,
+                barColor   = barColor(statsState.monthlyPct),
                 cardBg     = cardBg,
                 isDarkMode = isDarkMode,
                 modifier   = Modifier.weight(1f),

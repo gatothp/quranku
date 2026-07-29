@@ -2,90 +2,112 @@ package com.quranku.app.domain.repository
 
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.WeekFields
-import java.util.Locale
 
 /**
- * Records Reading_Events (driven by the bookmark layer on forward tilawah advances)
- * and aggregates them into day/week/month pages-read totals for the Statistics feature,
- * backed by its own Room table.
+ * Records forward-only tilawah Reading_Events and aggregates them into
+ * day / fixed-week / month totals for the Progres Tilawah feature.
  *
- * The aggregation logic is a pure companion-object function so it can be
- * property-tested without any I/O (Requirement 12).
+ * ## Period definitions
+ *
+ * **Daily** — resets at 00:00 every day.
+ *   - Counts events on the same calendar date as [referenceDate].
+ *
+ * **Weekly** — fixed 7-day bands anchored to the 1st of each month,
+ *   resetting at 00:00 on the 1st, 8th, 15th, 22nd, 29th, and 1st of the
+ *   following month:
+ *   - Week A: day  1 – 7
+ *   - Week B: day  8 – 14
+ *   - Week C: day 15 – 21
+ *   - Week D: day 22 – 28
+ *   - Week E: day 29 – end of month
+ *   An event falls in the same week as [referenceDate] if both share the same
+ *   month/year *and* the same band.
+ *
+ * **Monthly** — resets at 00:00 on the 1st of each month.
+ *   - Counts events in the same calendar month and year as [referenceDate].
+ *
+ * ## Backward-move rule
+ * Only *forward* tilawah advances are recorded as events (handled by the
+ * bookmark layer). Moving the bookmark backward never creates an event, so
+ * no deduction logic is needed here.
+ *
+ * ## Progress bar cap
+ * The UI clamps progress fractions to [0, 1] (max 100 %). The repository
+ * only returns raw page totals; clamping is the UI/ViewModel's responsibility.
  */
 interface ReadingStatsRepository {
 
     /**
-     * Persists a [ReadingEvent]. [pagesRead] must be a positive page-delta and [date]
-     * is the device-local calendar date on which the forward tilawah advance occurred.
-     * Called by [BookmarkRepository] when the Tilawah_Bookmark advances strictly forward.
+     * Persists a [ReadingEvent].
      *
-     * Requirements: 3.8, 12.7
+     * [pagesRead] must be positive (the forward page delta of a tilawah advance).
+     * [date] is the device-local calendar date on which the advance occurred.
      */
     suspend fun recordReadingEvent(pagesRead: Int, date: LocalDate)
 
     /**
-     * Returns the day/week/month pages-read totals as of [now], using device-local
-     * calendar boundaries. Implemented as [aggregate](allEvents(), now).
-     *
-     * Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6
+     * Returns day/week/month totals as of [now] using the fixed period definitions
+     * above.
      */
     suspend fun statsFor(now: LocalDate): ReadingStats
 
-    /**
-     * Returns all recorded [ReadingEvent]s in insertion order.
-     * Exposed for testing and for the pure [aggregate] function.
-     *
-     * Requirements: 12.7
-     */
+    /** Returns all persisted [ReadingEvent]s in insertion order. */
     suspend fun allEvents(): List<ReadingEvent>
 
     companion object {
+
         /**
-         * Pure aggregation: sums [ReadingEvent.pagesRead] of events falling on the same
-         * device-local day, week, and month as [referenceDate], producing three totals.
+         * Returns the fixed-week band number (1–5) for a given day-of-month.
          *
-         * - **Daily**:   events where [ReadingEvent.date] == [referenceDate]
-         * - **Weekly**:  events where [ReadingEvent.date] falls in the ISO/locale week
-         *                that contains [referenceDate], with the week start determined by
-         *                [WeekFields] of the default [Locale].
-         * - **Monthly**: events where [ReadingEvent.date] is in the same calendar month
-         *                and year as [referenceDate].
+         *  1–7  → band 1
+         *  8–14 → band 2
+         * 15–21 → band 3
+         * 22–28 → band 4
+         * 29+   → band 5
+         */
+        fun weekBand(dayOfMonth: Int): Int = when {
+            dayOfMonth <= 7  -> 1
+            dayOfMonth <= 14 -> 2
+            dayOfMonth <= 21 -> 3
+            dayOfMonth <= 28 -> 4
+            else             -> 5
+        }
+
+        /**
+         * Pure aggregation using the fixed-period definitions.
          *
-         * An empty period yields 0. (Requirement 12.5)
+         * - **Daily**:   events on the same date as [referenceDate]
+         * - **Weekly**:  events in the same month/year *and* same [weekBand]
+         * - **Monthly**: events in the same calendar month and year
          *
-         * Requirements: 12.2, 12.3, 12.4, 12.5, 12.6
+         * Each total is 0 when no events fall in the period.
          */
         fun aggregate(events: List<ReadingEvent>, referenceDate: LocalDate): ReadingStats {
-            // Week boundaries from device-local default locale
-            val weekFields = WeekFields.of(Locale.getDefault())
-            val refWeekYear = referenceDate.get(weekFields.weekBasedYear())
-            val refWeek = referenceDate.get(weekFields.weekOfWeekBasedYear())
+            val refBand = weekBand(referenceDate.dayOfMonth)
 
-            var daily = 0
-            var weekly = 0
+            var daily   = 0
+            var weekly  = 0
             var monthly = 0
 
             for (event in events) {
-                val date = event.date
+                val d = event.date
 
-                // Daily: same exact date
-                if (date == referenceDate) {
+                // Daily
+                if (d == referenceDate) {
                     daily += event.pagesRead
                 }
 
-                // Weekly: same locale-week (same week number and week-based year)
-                val eventWeekYear = date.get(weekFields.weekBasedYear())
-                val eventWeek = date.get(weekFields.weekOfWeekBasedYear())
-                if (eventWeekYear == refWeekYear && eventWeek == refWeek) {
-                    weekly += event.pagesRead
-                }
+                // Same calendar month/year
+                val sameMonth = d.year == referenceDate.year && d.month == referenceDate.month
 
-                // Monthly: same calendar month and year
-                if (date.year == referenceDate.year && date.month == referenceDate.month) {
+                if (sameMonth) {
                     monthly += event.pagesRead
+
+                    // Weekly: same fixed band within the same month
+                    if (weekBand(d.dayOfMonth) == refBand) {
+                        weekly += event.pagesRead
+                    }
                 }
             }
 

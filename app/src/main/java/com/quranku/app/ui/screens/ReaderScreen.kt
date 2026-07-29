@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.StopCircle
@@ -598,6 +600,7 @@ fun ReaderScreen(
                     isDarkMode = uiState.darkMode,
                     arabicFontSize = arabicFontSize,
                     translationFontSize = translationFontSize,
+                    page = page,
                 )
             } else {
                 when {
@@ -953,11 +956,13 @@ private fun buildPageContentDescription(page: Int, suratInfo: SuratInfo?): Strin
 private fun InlinePageTranslation(
     translationViewModel: TranslationViewModel,
     isDarkMode: Boolean,
+    page: Int,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
 ) {
     val uiState by translationViewModel.pageTranslationState.collectAsStateWithLifecycle()
+    val toastState = rememberCopyToastState()
 
     // Text colors adapt to reading dark mode
     val headerColor = if (isDarkMode) Color.White else MaterialTheme.colorScheme.primary
@@ -981,66 +986,104 @@ private fun InlinePageTranslation(
 
         is PageTranslationUiState.Success -> {
             val items = (uiState as PageTranslationUiState.Success).items
-            LazyColumn(
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 8.dp),
-            ) {
-                items(
-                    items = items,
-                    key = { "${it.surat}:${it.ayat}" },
-                ) { item ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        // Header: "ArabicSuratName ayat"
-                        Text(
-                            text = "${item.arabicSuratName} ${item.ayat}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = headerColor,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+            val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
-                        // Arabic Uthmani text (right-to-left, shown before translation)
-                        if (item.arabicText != null) {
-                            Text(
-                                text = item.arabicText,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = arabicFontSize.sp,
-                                    textDirection = TextDirection.Rtl,
-                                    textAlign = TextAlign.Right
-                                ),
-                                color = bodyColor,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        // Translation text or unavailable
-                        if (item.translationText != null) {
-                            Text(
-                                text = item.translationText,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = translationFontSize.sp
-                                ),
-                                color = bodyColor,
-                            )
-                        } else {
-                            Text(
-                                text = "Translation unavailable for this ayat.",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = translationFontSize.sp
-                                ),
-                                color = secondaryColor,
-                            )
-                        }
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = dividerColor,
-                    )
+            val onCopyAll: () -> Unit = {
+                val text = items.joinToString("\n\n") { item ->
+                    val header = "${item.arabicSuratName} ${item.ayat}"
+                    val arabic = item.arabicText?.let { "\n$it" } ?: ""
+                    val translation = item.translationText
+                        ?: "Translation unavailable for this ayat."
+                    "$header$arabic\n$translation"
                 }
+                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(text))
+                toastState.show("Halaman $page dikopi")
+            }
+
+            Box(modifier = modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) {
+                    items(
+                        items = items,
+                        key = { "${it.surat}:${it.ayat}" },
+                    ) { item ->
+                        val isFirst = item === items.firstOrNull()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            // Header row: surat+ayat name, copy icon on first row only
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${item.arabicSuratName} ${item.ayat}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = headerColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (isFirst) {
+                                    IconButton(
+                                        onClick = onCopyAll,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Copy all translations"
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = null,
+                                            tint = secondaryColor,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Arabic Uthmani text (right-to-left, shown before translation)
+                            if (item.arabicText != null) {
+                                Text(
+                                    text = item.arabicText,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = arabicFontSize.sp,
+                                        textDirection = TextDirection.Rtl,
+                                        textAlign = TextAlign.Right
+                                    ),
+                                    color = bodyColor,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            // Translation text or unavailable
+                            if (item.translationText != null) {
+                                Text(
+                                    text = item.translationText,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = translationFontSize.sp
+                                    ),
+                                    color = bodyColor,
+                                )
+                            } else {
+                                Text(
+                                    text = "Translation unavailable for this ayat.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = translationFontSize.sp
+                                    ),
+                                    color = secondaryColor,
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = dividerColor,
+                        )
+                    }
+                }
+                CopyToast(state = toastState)
             }
         }
 

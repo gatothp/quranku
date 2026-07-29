@@ -54,7 +54,8 @@ class ViewModelFactory(
 
         modelClass.isAssignableFrom(StatisticsViewModel::class.java) ->
             StatisticsViewModel(
-                readingStatsRepository = app.readingStatsRepository
+                readingStatsRepository = app.readingStatsRepository,
+                settingsRepository     = app.settingsRepository,
             ) as T
 
         modelClass.isAssignableFrom(FavoritesViewModel::class.java) ->

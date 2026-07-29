@@ -62,6 +62,14 @@ interface SettingsRepository {
     /** Persists [size] as the translation text font size (sp). */
     suspend fun setTranslationFontSize(size: Float)
 
+    // ── Progres Tilawah settings ──────────────────────────────────────────────
+
+    /** Daily reading target in pages. Defaults to 10. */
+    val targetPagesPerDay: Flow<Int>
+
+    /** Persists [pages] as the daily reading target. */
+    suspend fun setTargetPagesPerDay(pages: Int)
+
     // ── Audio settings ────────────────────────────────────────────────────────
 
     /**
