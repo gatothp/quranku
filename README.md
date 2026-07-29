@@ -1,8 +1,15 @@
 # 📖 Quranku
 
-A mobile Android app for reading the Al-Quran with Indonesian (Kemenag) translation.
+A mobile Android app for reading the Al-Quran with Indonesian and English translation.
 
 ## ✨ Features
+
+### 🏠 Home Screen
+
+- Dashboard with quick-access navigation grid (9 buttons)
+- "Lanjut baca" hero card — shows last read surah, ayah range, and page; tap to resume
+- Tilawah progress section — daily, weekly, and monthly reading stats with progress bars
+- Dark mode support throughout
 
 ### 🕌 Mushaf Reader
 
@@ -10,52 +17,98 @@ A mobile Android app for reading the Al-Quran with Indonesian (Kemenag) translat
 - ⬅️ Right-to-left swipe navigation (matching Quran reading direction)
 - 🌙 Dark reading mode with color-inverted page images
 - 👆 Tap content area to toggle the top bar for immersive reading
-- 🔄 Portrait and landscape orientation support
+- 🔄 Portrait and landscape orientation support with scroll for landscape
 
 ### 🌐 Translation
 
-- 🇮🇩 Indonesian Kemenag translation displayed inline (replaces page image)
-- 🔀 Toggle between mushaf page and translation with the globe icon
-- 📝 Per-ayat translation with header format: Arabic surah name + ayat number (e.g., "Al-Baqara 5")
-- 🌙 Dark mode support for translation text
+- 🇮🇩 Indonesian (Kemenag) translation
+- 🇬🇧 English (Yusuf Ali) translation
+- Toggle between mushaf page and inline translation with the globe icon
+- Per-ayat display with Arabic Uthmani text + translation text
+- Adjustable Arabic and translation font sizes
+- Copy all translations for a page to clipboard
+- Dark mode support for translation text
+
+### 🎧 Audio Recitation
+
+- **Single-ayat playback** — tap an ayat from the long-press context menu to play/stop
+- **Range playback** — play a configurable range (from surat/ayat to surat/ayat)
+  - Pre-filled with the current page's first and last ayat
+  - Loop count selector (1–10×)
+  - Live status banner showing current surat:ayat and loop progress
+- **Multiple reciters** available:
+  - Mishary Rashid Alafasy
+  - Mahmoud K. Al-Hussary
+  - Muhammad S. Al-Minshawi
+  - Saad al-Ghamdi
+- Audio clips downloaded and cached from everyayah.com
+- Ayat highlight overlay on the mushaf page during playback
+
+### 👆 Long-press Ayat Context Menu
+
+- Long-press any ayat to reveal a floating action menu
+- Actions: Play audio · View translation · Add/remove favorite · Ask ChatGPT
+- ChatGPT integration: sends a tafsir prompt for the selected ayat
+- Ayat highlighted on the page while the menu is open
 
 ### 🧭 Navigation
 
-- **🔢 Go to** — Unified navigation with synced Page / Surat / Ayat fields
-  - Enter a page number to auto-fill surat and ayat
-  - Enter surat + ayat to auto-fill page number
-  - ✅ Validates ayat range per surah
-- **📋 Surat / Juz browser** — Interleaved list for quick navigation
-- **🔍 Search** — Full-text search across Indonesian translations
+- **🔢 Go to** — synced Page / Surat / Ayat fields; entering any field auto-fills the others
+  - Surat name autocomplete with inline suggestion list (keyboard stays visible)
+  - Validates ayat range per surah
+- **📋 Surat / Juz browser** — interleaved list for quick navigation
+- **🔍 Search** — full-text search across translations (Indonesian or English)
+- **🕐 Last Read** — history of recently visited pages with timestamps
 
 ### 🔖 Bookmarks
 
-- 📌 Dynamic bookmark (reading progress marker)
-- 📑 Static bookmarks (named, multiple)
-- 🎧 Tilawah bookmark (recitation tracker)
+- **Tilawah bookmark** — tracks recitation progress; moving forward records a reading event
+- **User bookmarks** — up to 4 named bookmarks per user
+- Bookmark checklist sheet — quickly set or move bookmarks to the current page
+- Bookmarks list screen — navigate, rename, or delete bookmarks
+- Reading statistics integration — Tilawah forward advances drive daily/weekly/monthly stats
+
+### ⭐ Favorites
+
+- Save individual ayats as favorites with a custom label
+- Favorites list screen — tap to navigate to the ayat, rename or delete entries
+- Add from long-press context menu on any ayat
 
 ### ⚙️ Settings
 
-- 🔒 Lock screen orientation (prevent auto-rotation)
-- 📐 Landscape orientation mode
-- 🌙 Dark reading mode toggle
-- 📚 Mushaf edition selector
+- **Translation**: Indonesian (Kemenag) or English (Yusuf Ali)
+- **Appearance**: dark mode toggle
+- **Font size**: independent sliders for Arabic text (10–36 sp) and translation text (10–36 sp)
+- **Audio**: reciter selection dropdown
+- **Progres Tilawah**: configurable daily page target
+- **Orientation**: lock screen orientation, toggle portrait/landscape
+
+### ℹ️ About
+
+- App version info and description
+- Contact email
+- Clickable attribution links for data sources (Arabic text, translations, audio, icons)
 
 ### 💡 Other
 
-- 📊 Reading statistics
-- ℹ️ Page/Juz/Surat info in top bar
-- 🔔 Snackbar notifications for page boundaries and errors
+- 📊 Reading statistics (daily / weekly / monthly pages read vs target)
+- Mushaf edition selector
+- Snackbar notifications for page boundaries, load errors, and actions
+- Persistent last-read page restored on next launch
+
+---
 
 ## 🛠️ Tech Stack
 
 - **💻 Language**: Kotlin
 - **🎨 UI**: Jetpack Compose + Material 3
 - **🏗️ Architecture**: MVVM with manual DI
-- **💾 Persistence**: Room (bookmarks, statistics), DataStore Preferences (settings)
+- **💾 Persistence**: Room (bookmarks, favorites, statistics, last-read history), DataStore Preferences (settings)
 - **🖼️ Image loading**: Coil
 - **⚡ Async**: Kotlin Coroutines + Flow
 - **🧪 Testing**: JUnit 5, Kotest (property-based testing)
+
+---
 
 ## 📁 Project Structure
 
@@ -70,12 +123,16 @@ app/src/main/
 │   └── viewmodel/      # ViewModels and UI state models
 ├── assets/
 │   ├── quran_index.json        # Surat/ayat/page index
+│   ├── arabic.json             # Arabic Uthmani text
+│   ├── translations.db         # Bundled translation database
 │   ├── files/mushaf/           # Mushaf page images (copied at build)
-│   └── terjemahan/kemenag/     # Translation text files (copied at build)
+│   └── files/bbox/             # Ayat bounding-box data for long-press detection
 └── res/                        # Resources (icons, strings, themes)
 
-files/                  # Source assets (mushaf images, translations)
+files/                  # Source assets (mushaf images, translations, designs)
 ```
+
+---
 
 ## 🚀 Build
 
