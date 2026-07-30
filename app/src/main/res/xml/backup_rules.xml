@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup rules for Quranku.
+
+    Included:
+    - Room database (quranku.db) — bookmarks, favorites, last-read history, reading stats
+    - DataStore preferences (datastore/) — last page, settings, target tilawah
+
+    These rules apply to Android 12+ (android:dataExtractionRules).
+    The fullBackupContent attribute handles Android 6–11.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="quranku.db" />
+        <include domain="file" path="datastore" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="quranku.db" />
+        <include domain="file" path="datastore" />
+    </device-transfer>
+</data-extraction-rules>

@@ -100,7 +100,7 @@ class StatisticsViewModel(
 
         val daysInMonth   = today.month.length(Year.isLeap(today.year.toLong()))
         val dailyTarget   = targetPerDay
-        val weeklyTarget  = targetPerDay * 7
+        val weeklyTarget  = weeklyTargetFor(targetPerDay, today.dayOfMonth, daysInMonth)
         val monthlyTarget = targetPerDay * daysInMonth
 
         _uiState.update {
@@ -114,5 +114,18 @@ class StatisticsViewModel(
                 isLoading     = false,
             )
         }
+    }
+
+    /**
+     * Computes the weekly page target for the current week band.
+     *
+     * Week bands reset at 00:00 on days 1, 8, 15, 22, and 29 of each month:
+     *  - Bands 1–4 (days 1–7, 8–14, 15–21, 22–28): exactly 7 days → target = targetPerDay * 7
+     *  - Band 5 (day 29 to end of month): variable length → target = targetPerDay * remainingDays
+     *    e.g. July (31 days): band 5 starts on day 29, covers days 29–31 → 3 days → target = 30
+     */
+    private fun weeklyTargetFor(targetPerDay: Int, dayOfMonth: Int, daysInMonth: Int): Int {
+        val daysInBand = if (dayOfMonth >= 29) daysInMonth - 28 else 7
+        return targetPerDay * daysInBand
     }
 }

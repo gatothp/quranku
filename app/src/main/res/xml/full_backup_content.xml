@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Full backup rules for Android 6–11 (android:fullBackupContent).
+
+    Includes the Room database and DataStore preferences directory.
+-->
+<full-backup-content>
+    <include domain="database" path="quranku.db" />
+    <include domain="file" path="datastore" />
+</full-backup-content>

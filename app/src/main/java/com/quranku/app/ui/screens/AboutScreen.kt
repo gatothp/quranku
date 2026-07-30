@@ -100,14 +100,19 @@ fun AboutScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Untuk komentar atau masukan bisa melalui email:",
+                text  = "Untuk komentar atau masukan bisa melalui",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text  = "gatothp@gmail.com",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
+                text           = "https://s.id/quranku-feedback",
+                style          = MaterialTheme.typography.bodyMedium,
+                color          = MaterialTheme.colorScheme.primary,
+                fontWeight     = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline,
+                modifier       = Modifier.clickable {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://s.id/quranku-feedback"))
+                    context.startActivity(intent)
+                },
             )
 
             Spacer(Modifier.height(24.dp))
@@ -123,6 +128,17 @@ fun AboutScreen(
 
             Spacer(Modifier.height(12.dp))
 
+            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                Text(
+                    text       = "• Quran image",
+                    style      = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text  = "Kompleks Percetakan Mushaf Al-Qur'an di Madinah",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             CreditItem(
                 label = "Quran tulisan Arab",
                 url   = "https://api.quran.com/api/v4/quran/verses/uthmani",
