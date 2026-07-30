@@ -32,13 +32,13 @@ interface BookmarkDao {
     @Query("DELETE FROM tilawah_bookmark")
     suspend fun deleteTilawahAll()
 
-    /** Updates only the page and name of the existing Tilawah bookmark. */
-    @Query("UPDATE tilawah_bookmark SET page = :page, name = :name WHERE id = :id")
-    suspend fun updateTilawah(id: Long, page: Int, name: String)
+    /** Updates only the page, name, and updatedAt of the existing Tilawah bookmark. */
+    @Query("UPDATE tilawah_bookmark SET page = :page, name = :name, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateTilawah(id: Long, page: Int, name: String, updatedAt: Long = System.currentTimeMillis())
 
     /** Renames the Tilawah bookmark. */
-    @Query("UPDATE tilawah_bookmark SET name = :name")
-    suspend fun renameTilawah(name: String)
+    @Query("UPDATE tilawah_bookmark SET name = :name, updated_at = :updatedAt")
+    suspend fun renameTilawah(name: String, updatedAt: Long = System.currentTimeMillis())
 
     // ── User bookmarks ────────────────────────────────────────────────────────
 

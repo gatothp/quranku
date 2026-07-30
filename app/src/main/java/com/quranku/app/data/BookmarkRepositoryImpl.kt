@@ -71,7 +71,7 @@ class BookmarkRepositoryImpl(
         }
 
         if (previous != null) {
-            dao.updateTilawah(previous.id, page, resolvedName)
+            dao.updateTilawah(previous.id, page, resolvedName, System.currentTimeMillis())
         } else {
             dao.insertTilawah(TilawahBookmarkEntity(page = page, name = resolvedName))
         }

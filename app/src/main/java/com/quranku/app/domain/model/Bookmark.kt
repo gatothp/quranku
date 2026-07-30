@@ -18,7 +18,8 @@ data class BookmarkEntry(
     val id: Long,
     val page: Int,           // 1..604
     val name: String,        // 1..50 chars after naming rules
-    val type: BookmarkType   // TILAWAH or USER
+    val type: BookmarkType,  // TILAWAH or USER
+    val createdAt: Long? = null,
 )
 
 // ── Result types ──────────────────────────────────────────────────────────────

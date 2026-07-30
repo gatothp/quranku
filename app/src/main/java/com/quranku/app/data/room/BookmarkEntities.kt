@@ -26,11 +26,15 @@ data class TilawahBookmarkEntity(
 
     /** Display name (1..50 chars after naming rules). Default: "Tilawah". */
     @ColumnInfo(name = "name")
-    val name: String
+    val name: String,
+
+    /** Unix epoch ms — updated on every setTilawah call; used for sync conflict resolution. */
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 fun TilawahBookmarkEntity.toEntry(): BookmarkEntry =
-    BookmarkEntry(id = id, page = page, name = name, type = BookmarkType.TILAWAH)
+    BookmarkEntry(id = id, page = page, name = name, type = BookmarkType.TILAWAH, createdAt = updatedAt)
 
 // ── User bookmarks ────────────────────────────────────────────────────────────
 
@@ -60,4 +64,4 @@ data class UserBookmarkEntity(
 )
 
 fun UserBookmarkEntity.toEntry(): BookmarkEntry =
-    BookmarkEntry(id = id, page = page, name = name, type = BookmarkType.USER)
+    BookmarkEntry(id = id, page = page, name = name, type = BookmarkType.USER, createdAt = createdAt)

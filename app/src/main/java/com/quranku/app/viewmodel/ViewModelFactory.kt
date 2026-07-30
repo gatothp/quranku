@@ -83,6 +83,16 @@ class ViewModelFactory(
                 indexRepository    = app.quranIndexRepository,
             ) as T
 
+        modelClass.isAssignableFrom(SyncViewModel::class.java) ->
+            SyncViewModel(
+                authRepository        = app.authRepository,
+                syncRepository        = app.syncRepository,
+                bookmarkRepository    = app.bookmarkRepository,
+                favoritesRepository   = app.favoritesRepository,
+                settingsRepository    = app.settingsRepository,
+                readingStatsRepository = app.readingStatsRepository,
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

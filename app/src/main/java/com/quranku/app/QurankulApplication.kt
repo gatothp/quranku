@@ -3,11 +3,14 @@ package com.quranku.app
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import com.quranku.app.R
 import com.quranku.app.data.ArabicTextRepositoryImpl
 import com.quranku.app.data.AudioRepositoryImpl
 import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
 import com.quranku.app.data.FavoritesRepositoryImpl
+import com.quranku.app.data.FirebaseAuthRepositoryImpl
+import com.quranku.app.data.FirestoreSyncRepositoryImpl
 import com.quranku.app.data.LastReadRepositoryImpl
 import com.quranku.app.data.PageImageRepositoryImpl
 import com.quranku.app.data.QuranIndexRepositoryImpl
@@ -17,6 +20,7 @@ import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
 import com.quranku.app.domain.repository.ArabicTextRepository
 import com.quranku.app.domain.repository.AudioRepository
+import com.quranku.app.domain.repository.AuthRepository
 import com.quranku.app.domain.repository.BboxRepository
 import com.quranku.app.domain.repository.BookmarkRepository
 import com.quranku.app.domain.repository.FavoritesRepository
@@ -25,6 +29,7 @@ import com.quranku.app.domain.repository.PageImageRepository
 import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.ReadingStatsRepository
 import com.quranku.app.domain.repository.SettingsRepository
+import com.quranku.app.domain.repository.SyncRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -177,5 +182,25 @@ class QurankulApplication : Application() {
      */
     val audioRepository: AudioRepository by lazy {
         AudioRepositoryImpl(context = this)
+    }
+
+    /**
+     * Firebase Authentication — Google Sign-In.
+     *
+     * IMPORTANT: Replace the webClientId string with your actual OAuth 2.0 Web Client ID
+     * from the Firebase console (google-services.json → client/oauth_client/client_id
+     * where client_type == 3).
+     */
+    val authRepository: AuthRepository by lazy {
+        FirebaseAuthRepositoryImpl(
+            webClientId = getString(R.string.default_web_client_id)
+        )
+    }
+
+    /**
+     * Firestore sync layer — uploads bookmarks/favorites and listens for remote changes.
+     */
+    val syncRepository: SyncRepository by lazy {
+        FirestoreSyncRepositoryImpl(appScope = appScope)
     }
 }

@@ -44,6 +44,7 @@ import com.quranku.app.viewmodel.NavigationViewModel
 import com.quranku.app.viewmodel.ReaderViewModel
 import com.quranku.app.viewmodel.SearchViewModel
 import com.quranku.app.viewmodel.StatisticsViewModel
+import com.quranku.app.viewmodel.SyncViewModel
 import com.quranku.app.viewmodel.TranslationViewModel
 import com.quranku.app.viewmodel.ViewModelFactory
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +124,7 @@ fun QurankulApp() {
     val longPressVm: LongPressAyatViewModel = viewModel(factory = factory)
     val lastReadVm: LastReadViewModel     = viewModel(factory = factory)
     val audioVm: AudioViewModel           = viewModel(factory = factory)
+    val syncVm: SyncViewModel             = viewModel(factory = factory)
     // ── Collect key VM states ─────────────────────────────────────────────────
     val readerState      by readerVm.uiState.collectAsState()
     val bookmarkUiState  by bookmarkVm.uiState.collectAsState()
@@ -143,7 +145,9 @@ fun QurankulApp() {
     val reciterKey by app.settingsRepository.reciterKey.collectAsState(initial = "Alafasy_128kbps")
     val targetPagesPerDay by app.settingsRepository.targetPagesPerDay.collectAsState(initial = 10)
     val audioPlaybackState by audioVm.playbackState.collectAsState()
-    val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()    // Apply orientation lock
+    val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()
+    val syncState          by syncVm.syncState.collectAsState()
+    val statsState         by statisticsVm.uiState.collectAsState()    // Apply orientation lock
     val activity = context as? android.app.Activity
     LaunchedEffect(lockOrientation, landscapeOrientation) {
         activity?.requestedOrientation = when {
@@ -213,9 +217,25 @@ fun QurankulApp() {
         longPressVm.onDismiss()
     }
 
-    // ── Save last-read page on every page change ──────────────────────────────
+    // ── React to last page changes from sync (remote device changed page) ─────
+    val syncedLastPage by app.settingsRepository.lastPage.collectAsState(initial = null)
+    LaunchedEffect(syncedLastPage) {
+        val page = syncedLastPage ?: return@LaunchedEffect
+        // Only navigate if it differs from current page AND we're not the ones who set it
+        // (readerState.currentPage changing triggers setLastPage, which triggers this —
+        // compare against reader state to avoid echo loop)
+        if (page != readerState.currentPage && page in 1..604) {
+            readerVm.requestPage(page)
+        }
+    }
     LaunchedEffect(readerState.currentPage) {
         lastReadVm.save(readerState.currentPage)
+        // Reload stats — a Tilawah advance may have just been recorded
+        statisticsVm.loadStats()
+        // Sync last page to Firestore so other devices follow along
+        if (syncState.isSignedIn) {
+            syncVm.triggerLastPageSync(readerState.currentPage)
+        }
     }
 
     // ── Last Read → Reader navigation ─────────────────────────────────────────
@@ -244,6 +264,38 @@ fun QurankulApp() {
             currentScreen = Screen.READER
         }
         favoritesVm.onNavigationHandled()
+    }
+
+    // ── Reload stats when sync status changes to SYNCED ──────────────────────
+    // This ensures the Tilawah progress on this device reflects events synced
+    // from the other device.
+    LaunchedEffect(syncState.status) {
+        if (syncState.status == com.quranku.app.domain.model.SyncStatus.SYNCED) {
+            statisticsVm.loadStats()
+        }
+    }
+    // ── Sync: upload bookmarks whenever they change ───────────────────────────
+    LaunchedEffect(bookmarkUiState.bookmarks) {
+        if (syncState.isSignedIn) {
+            syncVm.triggerBookmarkSync()
+        }
+    }
+
+    // ── Sync: upload reading events whenever stats change (Tilawah advance) ──
+    // statsState updates immediately after recordReadingEvent(), making this
+    // the most reliable trigger — it fires even if bookmarks didn't change.
+    // Guard: skip if the change was caused by incoming remote data (avoid echo).
+    LaunchedEffect(statsState.daily, statsState.monthly) {
+        if (syncState.isSignedIn && !syncVm.isApplyingRemoteData()) {
+            syncVm.triggerReadingEventsSync()
+        }
+    }
+
+    // ── Sync: upload favorites whenever they change ───────────────────────────
+    LaunchedEffect(favoritesUiState.favorites) {
+        if (syncState.isSignedIn) {
+            syncVm.triggerFavoriteSync()
+        }
     }
 
     // ── Reload translation when page changes while in translation mode ────────
@@ -311,6 +363,9 @@ fun QurankulApp() {
                 bookmarkViewModel   = bookmarkVm,
                 lastPage            = readerState.currentPage,
                 isDarkMode          = darkModeEnabled,
+                syncState           = syncState,
+                onSignInClick       = { syncVm.signIn(context) },
+                onSignOutClick      = { syncVm.signOut() },
                 onContinueReading   = { currentScreen = Screen.READER },
                 onLastReadClick     = { currentScreen = Screen.LAST_READ },
                 onJuzClick          = { currentScreen = Screen.SURAT_JUZ },

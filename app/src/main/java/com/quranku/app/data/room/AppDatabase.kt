@@ -21,6 +21,7 @@ import androidx.room.RoomDatabase
  *  - 4: minor schema fix
  *  - 5: replaced `page` column with `surat`+`ayat` in favorites table (ayat-level favorites)
  *  - 6: added `last_read` table for recent page tracking
+ *  - 7: added `updated_at` column to tilawah_bookmark for sync conflict resolution
  *
  * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
@@ -32,7 +33,7 @@ import androidx.room.RoomDatabase
         FavoriteEntity::class,
         LastReadEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

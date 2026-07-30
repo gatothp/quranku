@@ -19,8 +19,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.automirrored.filled.Help
@@ -29,9 +32,13 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.Image
@@ -58,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
+import com.quranku.app.domain.model.SyncState
+import com.quranku.app.domain.model.SyncStatus
 import com.quranku.app.viewmodel.ProgressLevel
 import com.quranku.app.viewmodel.progressLevel
 import com.quranku.app.viewmodel.BookmarkViewModel
@@ -105,6 +114,9 @@ fun HomeScreen(
     bookmarkViewModel: BookmarkViewModel,
     lastPage: Int,
     isDarkMode: Boolean = false,
+    syncState: SyncState = SyncState(),
+    onSignInClick: () -> Unit = {},
+    onSignOutClick: () -> Unit = {},
     onContinueReading: () -> Unit,
     onBookmarkTap: () -> Unit = {},
     onLastReadClick: () -> Unit = {},
@@ -135,7 +147,14 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         // ── 1. Header ──────────────────────────────────────────────────────
-        item { HomeHeader(isDarkMode = isDarkMode) }
+        item {
+            HomeHeader(
+                isDarkMode    = isDarkMode,
+                syncState     = syncState,
+                onSignInClick  = onSignInClick,
+                onSignOutClick = onSignOutClick,
+            )
+        }
 
         // ── 2. Hero "Lanjut baca" card ─────────────────────────────────────
         item {
@@ -182,7 +201,12 @@ fun HomeScreen(
 // ── Header ────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun HomeHeader(isDarkMode: Boolean = false) {
+private fun HomeHeader(
+    isDarkMode: Boolean = false,
+    syncState: SyncState = SyncState(),
+    onSignInClick: () -> Unit = {},
+    onSignOutClick: () -> Unit = {},
+) {
     val context = LocalContext.current
     var logoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var darkLogoBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -203,14 +227,16 @@ private fun HomeHeader(isDarkMode: Boolean = false) {
     }
 
     val displayBitmap = if (isDarkMode) darkLogoBitmap else logoBitmap
+    val textColor = if (isDarkMode) Color(0xFFFBF8F2) else NavDark
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 32.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        // Logo
         if (displayBitmap != null) {
             Image(
                 bitmap = displayBitmap,
@@ -225,8 +251,51 @@ private fun HomeHeader(isDarkMode: Boolean = false) {
                 text = "Quranku",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (isDarkMode) Color(0xFFFBF8F2) else NavDark,
+                color = textColor,
             )
+        }
+
+        // Auth + sync status area (right side of header)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // Sync status indicator
+            if (syncState.isSignedIn) {
+                val (icon, tint, desc) = when (syncState.status) {
+                    SyncStatus.SYNCED       -> Triple(Icons.Default.CheckCircle, Color(0xFF4CAF50), "Synced")
+                    SyncStatus.SYNCING      -> Triple(Icons.Default.Sync, MaterialTheme.colorScheme.primary, "Syncing…")
+                    SyncStatus.OFFLINE      -> Triple(Icons.Default.CloudOff, Color(0xFFFF9800), "Offline")
+                    SyncStatus.ERROR        -> Triple(Icons.Default.SyncProblem, MaterialTheme.colorScheme.error, "Sync error")
+                    SyncStatus.NOT_SIGNED_IN -> Triple(Icons.Default.AccountCircle, textColor, "Not signed in")
+                }
+                if (syncState.status == SyncStatus.SYNCING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = desc,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            // Login / account button
+            IconButton(onClick = {
+                if (syncState.isSignedIn) onSignOutClick() else onSignInClick()
+            }) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = if (syncState.isSignedIn) "Signed in as ${syncState.user?.displayName}" else "Sign in",
+                    tint = if (syncState.isSignedIn) MaterialTheme.colorScheme.primary else textColor,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         }
     }
 }

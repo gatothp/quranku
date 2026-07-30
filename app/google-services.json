@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "766063572255",
+    "project_id": "quranku-3255e",
+    "storage_bucket": "quranku-3255e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:766063572255:android:c7dde07836c6ab0e40ec2a",
+        "android_client_info": {
+          "package_name": "com.quranku.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "766063572255-h3nbbisfnr3bd0c9hs4ofr59ell1b98m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.quranku.app",
+            "certificate_hash": "c5d93bbf4365ca242ea67f359549bcfee47a46ac"
+          }
+        },
+        {
+          "client_id": "766063572255-9929prbhtoldehbsb27lteh06h98a8sm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAwN925Rvg9y8vMurEXE6L-oCLPIQIFbXY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "766063572255-9929prbhtoldehbsb27lteh06h98a8sm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
