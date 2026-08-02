@@ -113,10 +113,16 @@ class SyncViewModel(
     /**
      * Uploads current local bookmarks to Firestore.
      * Uses Flow.first() to reliably collect one snapshot — no fragile delay hack.
+     * Skips if currently applying remote data to avoid echo loop.
      */
     fun triggerBookmarkSync() {
+        if (applyingRemoteData) {
+            Log.d(TAG, "triggerBookmarkSync: skipped — currently applying remote data")
+            return
+        }
         val uid = _syncState.value.user?.uid ?: return
         viewModelScope.launch {
+            Log.d(TAG, "triggerBookmarkSync: uploading local bookmarks")
             val bookmarks = bookmarkRepository.list().first()
             syncRepository.uploadBookmarks(uid, bookmarks)
             bookmarksUploadedOnce = true
@@ -125,10 +131,16 @@ class SyncViewModel(
 
     /**
      * Uploads current local favorites to Firestore.
+     * Skips if currently applying remote data to avoid echo loop.
      */
     fun triggerFavoriteSync() {
+        if (applyingRemoteData) {
+            Log.d(TAG, "triggerFavoriteSync: skipped — currently applying remote data")
+            return
+        }
         val uid = _syncState.value.user?.uid ?: return
         viewModelScope.launch {
+            Log.d(TAG, "triggerFavoriteSync: uploading local favorites")
             val favorites = favoritesRepository.list().first()
             syncRepository.uploadFavorites(uid, favorites)
             favoritesUploadedOnce = true
@@ -255,42 +267,67 @@ class SyncViewModel(
      * Applies the full remote bookmark list into local Room.
      * - Tilawah: updated if remote is newer (timestamp comparison).
      * - User bookmarks: mirrored exactly — adds missing, deletes removed.
+     * 
+     * This method is wrapped in applyingRemoteData flag to suppress outbound
+     * sync triggers while merging remote changes.
      */
     private suspend fun applyRemoteBookmarks(remoteBookmarks: List<BookmarkEntry>) {
-        // ── Tilawah ───────────────────────────────────────────────────────────
-        val remoteTilawah = remoteBookmarks.firstOrNull { it.type == BookmarkType.TILAWAH }
-        if (remoteTilawah != null) {
-            val local = bookmarkRepository.getTilawah()
-            val remoteTime = remoteTilawah.createdAt ?: 0L
-            val localTime  = local?.createdAt ?: 0L
-            if (remoteTime > localTime) {
-                bookmarkRepository.setTilawah(remoteTilawah.page, remoteTilawah.name)
-            }
-        }
+        applyingRemoteData = true
+        try {
+            Log.d(TAG, "applyRemoteBookmarks: START — received ${remoteBookmarks.size} remote bookmarks")
 
-        // ── User bookmarks ────────────────────────────────────────────────────
-        val remoteUserBookmarks = remoteBookmarks.filter { it.type == BookmarkType.USER }
-        val localUserBookmarks  = bookmarkRepository.list().first()
-            .filter { it.type == BookmarkType.USER }
-
-        // Add remote entries not present locally (matched by name)
-        remoteUserBookmarks.forEach { remote ->
-            val localMatch = localUserBookmarks.firstOrNull { it.name == remote.name }
-            if (localMatch == null) {
-                // New bookmark on remote — add it locally
-                bookmarkRepository.addUserBookmark(remote.page, remote.name)
-            } else if (localMatch.page != remote.page) {
-                // Same bookmark, page moved on remote — update local page
-                bookmarkRepository.updateUserBookmarkPage(localMatch.id, remote.page)
+            // ── Tilawah ───────────────────────────────────────────────────────────
+            val remoteTilawah = remoteBookmarks.firstOrNull { it.type == BookmarkType.TILAWAH }
+            if (remoteTilawah != null) {
+                val local = bookmarkRepository.getTilawah()
+                val remoteTime = remoteTilawah.createdAt ?: 0L
+                val localTime  = local?.createdAt ?: 0L
+                Log.d(TAG, "  Tilawah: name='${remoteTilawah.name}' page=${remoteTilawah.page} remoteTime=$remoteTime localTime=$localTime")
+                if (remoteTime > localTime) {
+                    Log.d(TAG, "    → updating Tilawah (remote is newer)")
+                    bookmarkRepository.setTilawah(remoteTilawah.page, remoteTilawah.name)
+                }
             }
-        }
 
-        // Delete local user bookmarks no longer in remote (matched by name)
-        localUserBookmarks.forEach { local ->
-            val stillExists = remoteUserBookmarks.any { it.name == local.name }
-            if (!stillExists) {
-                bookmarkRepository.deleteUserBookmark(local.id)
+            // ── User bookmarks ────────────────────────────────────────────────────
+            val remoteUserBookmarks = remoteBookmarks.filter { it.type == BookmarkType.USER }
+            val localUserBookmarks  = bookmarkRepository.list().first()
+                .filter { it.type == BookmarkType.USER }
+
+            Log.d(TAG, "  User bookmarks: ${localUserBookmarks.size} local, ${remoteUserBookmarks.size} remote")
+            Log.d(TAG, "    Local:  ${localUserBookmarks.map { "'${it.name}' page=${it.page} id=${it.id}" }}")
+            Log.d(TAG, "    Remote: ${remoteUserBookmarks.map { "'${it.name}' page=${it.page}" }}")
+
+            // Add remote entries not present locally (matched by name)
+            remoteUserBookmarks.forEach { remote ->
+                val localMatch = localUserBookmarks.firstOrNull { it.name == remote.name }
+                if (localMatch == null) {
+                    // New bookmark on remote — add it locally
+                    Log.d(TAG, "    → adding missing remote bookmark: '${remote.name}' page=${remote.page}")
+                    bookmarkRepository.addUserBookmark(remote.page, remote.name)
+                } else if (localMatch.page != remote.page) {
+                    // Same bookmark, page moved on remote — update local page
+                    Log.d(TAG, "    → updating page of '${remote.name}': ${localMatch.page} → ${remote.page}")
+                    bookmarkRepository.updateUserBookmarkPage(localMatch.id, remote.page)
+                }
             }
+
+            // Delete local user bookmarks no longer in remote (matched by name)
+            Log.d(TAG, "  Checking deletions: ${localUserBookmarks.size} local bookmarks")
+            localUserBookmarks.forEach { local ->
+                val stillExists = remoteUserBookmarks.any { it.name == local.name }
+                Log.d(TAG, "    local '${local.name}' (id=${local.id}): stillExists=$stillExists")
+                if (!stillExists) {
+                    Log.d(TAG, "      → DELETING local bookmark '${local.name}' (id=${local.id}) — no longer in remote")
+                    bookmarkRepository.deleteUserBookmark(local.id)
+                }
+            }
+            Log.d(TAG, "applyRemoteBookmarks: DONE")
+        } finally {
+            // Add a small delay to ensure all database writes are committed
+            // before we release the flag and allow outbound syncs again
+            kotlinx.coroutines.delay(300)
+            applyingRemoteData = false
         }
     }
 
@@ -299,24 +336,45 @@ class SyncViewModel(
      * - Adds remote entries not present locally (matched by surat+ayat).
      * - Deletes local entries no longer present in the remote list.
      * This makes the local list an exact mirror of Firestore.
+     * 
+     * Sets applyingRemoteData flag to suppress outbound sync during merge.
      */
     private suspend fun applyRemoteFavorites(remoteFavorites: List<FavoriteEntry>) {
-        val localFavorites = favoritesRepository.list().first()
+        applyingRemoteData = true
+        try {
+            Log.d(TAG, "applyRemoteFavorites: START — received ${remoteFavorites.size} remote favorites")
+            val localFavorites = favoritesRepository.list().first()
+            Log.d(TAG, "  Local: ${localFavorites.size} favorites")
+            Log.d(TAG, "  Remote: ${remoteFavorites.size} favorites")
 
-        // Add remote entries missing locally
-        for (remote in remoteFavorites) {
-            val exists = localFavorites.any { it.surat == remote.surat && it.ayat == remote.ayat }
-            if (!exists) {
-                favoritesRepository.add(remote.surat, remote.ayat, remote.name)
+            // Add missing, or rename existing if the name differs (matched by surat+ayat)
+            for (remote in remoteFavorites) {
+                val localMatch = localFavorites.firstOrNull { it.surat == remote.surat && it.ayat == remote.ayat }
+                if (localMatch == null) {
+                    Log.d(TAG, "    → adding missing remote favorite: ${remote.surat}:${remote.ayat} (${remote.name})")
+                    favoritesRepository.add(remote.surat, remote.ayat, remote.name)
+                } else if (localMatch.name != remote.name) {
+                    Log.d(TAG, "    → renaming favorite ${remote.surat}:${remote.ayat}: '${localMatch.name}' → '${remote.name}'")
+                    favoritesRepository.rename(localMatch.id, remote.name)
+                }
             }
-        }
 
-        // Delete local entries no longer in remote
-        for (local in localFavorites) {
-            val stillExists = remoteFavorites.any { it.surat == local.surat && it.ayat == local.ayat }
-            if (!stillExists) {
-                favoritesRepository.delete(local.id)
+            // Delete local entries no longer in remote
+            Log.d(TAG, "  Checking deletions: ${localFavorites.size} local favorites")
+            for (local in localFavorites) {
+                val stillExists = remoteFavorites.any { it.surat == local.surat && it.ayat == local.ayat }
+                Log.d(TAG, "    local ${local.surat}:${local.ayat} (${local.name}): stillExists=$stillExists")
+                if (!stillExists) {
+                    Log.d(TAG, "      → DELETING local favorite ${local.surat}:${local.ayat} (id=${local.id}) — no longer in remote")
+                    favoritesRepository.delete(local.id)
+                }
             }
+            Log.d(TAG, "applyRemoteFavorites: DONE")
+        } finally {
+            // Add a small delay to ensure all database writes are committed
+            // before we release the flag and allow outbound syncs again
+            kotlinx.coroutines.delay(300)
+            applyingRemoteData = false
         }
     }
 }

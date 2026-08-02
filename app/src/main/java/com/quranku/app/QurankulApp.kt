@@ -275,8 +275,9 @@ fun QurankulApp() {
         }
     }
     // ── Sync: upload bookmarks whenever they change ───────────────────────────
+    // Guard: skip if the change was caused by incoming remote data (avoid echo).
     LaunchedEffect(bookmarkUiState.bookmarks) {
-        if (syncState.isSignedIn) {
+        if (syncState.isSignedIn && !syncVm.isApplyingRemoteData()) {
             syncVm.triggerBookmarkSync()
         }
     }
@@ -292,8 +293,9 @@ fun QurankulApp() {
     }
 
     // ── Sync: upload favorites whenever they change ───────────────────────────
+    // Guard: skip if the change was caused by incoming remote data (avoid echo).
     LaunchedEffect(favoritesUiState.favorites) {
-        if (syncState.isSignedIn) {
+        if (syncState.isSignedIn && !syncVm.isApplyingRemoteData()) {
             syncVm.triggerFavoriteSync()
         }
     }

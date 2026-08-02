@@ -151,11 +151,17 @@ class FirestoreSyncRepositoryImpl(
             .collection("bookmarks")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    Log.e(TAG, "bookmarks listener ERROR: ${error.message}", error)
                     _syncStatus.value = SyncStatus.ERROR
                     return@addSnapshotListener
                 }
                 val docs = snapshot?.documents ?: return@addSnapshotListener
+                Log.d(TAG, "bookmarks listener fired: ${docs.size} documents in Firestore")
+                docs.forEach { doc ->
+                    Log.d(TAG, "  doc ${doc.id}: ${doc.data}")
+                }
                 val bookmarks = docs.mapNotNull { it.toBookmarkEntry() }
+                Log.d(TAG, "  → parsed to ${bookmarks.size} BookmarkEntry objects")
                 appScope.launch(Dispatchers.IO) {
                     onBookmarks(bookmarks)
                     _syncStatus.value = SyncStatus.SYNCED
@@ -167,11 +173,17 @@ class FirestoreSyncRepositoryImpl(
             .collection("favorites")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    Log.e(TAG, "favorites listener ERROR: ${error.message}", error)
                     _syncStatus.value = SyncStatus.ERROR
                     return@addSnapshotListener
                 }
                 val docs = snapshot?.documents ?: return@addSnapshotListener
+                Log.d(TAG, "favorites listener fired: ${docs.size} documents in Firestore")
+                docs.forEach { doc ->
+                    Log.d(TAG, "  doc ${doc.id}: ${doc.data}")
+                }
                 val favorites = docs.mapNotNull { it.toFavoriteEntry() }
+                Log.d(TAG, "  → parsed to ${favorites.size} FavoriteEntry objects")
                 appScope.launch(Dispatchers.IO) {
                     onFavorites(favorites)
                     _syncStatus.value = SyncStatus.SYNCED
