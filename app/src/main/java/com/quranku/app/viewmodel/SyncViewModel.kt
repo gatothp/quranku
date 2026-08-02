@@ -48,6 +48,9 @@ class SyncViewModel(
     /** True once bookmarks have been uploaded at least once this session. */
     private var bookmarksUploadedOnce = false
 
+    /** Tracks the last uploaded reading events to prevent duplicate uploads. */
+    private var lastUploadedReadingEvents: List<ReadingEvent> = emptyList()
+
     /** Tracks the updatedAt of the last page we received from Firestore,
      *  so we don't re-upload a page we just received (avoid echo loop). */
     private var lastRemotePageUpdatedAt: Long = 0L
@@ -161,16 +164,32 @@ class SyncViewModel(
     /**
      * Uploads all local reading events to Firestore.
      * Called after a new reading event is recorded.
+     * 
+     * Guards:
+     * 1. Skips if currently applying remote data (prevent echo loop)
+     * 2. Skips if events haven't changed since last upload (prevent duplicates)
      */
     fun triggerReadingEventsSync() {
+        if (applyingRemoteData) {
+            Log.d(TAG, "triggerReadingEventsSync: skipped — currently applying remote data")
+            return
+        }
         val uid = _syncState.value.user?.uid ?: run {
             Log.d(TAG, "triggerReadingEventsSync: skipped — not signed in")
             return
         }
         viewModelScope.launch {
             val events = readingStatsRepository.allEvents()
+            
+            // Skip if events haven't changed since last upload (prevent duplicate)
+            if (events == lastUploadedReadingEvents) {
+                Log.d(TAG, "triggerReadingEventsSync: skipped — no changes since last upload")
+                return@launch
+            }
+            
             Log.d(TAG, "triggerReadingEventsSync: uploading ${events.size} events — $events")
             syncRepository.uploadReadingEvents(uid, events)
+            lastUploadedReadingEvents = events  // Track what we uploaded
         }
     }
 
@@ -231,15 +250,22 @@ class SyncViewModel(
      * Merges remote reading events into local Room.
      * Uses date as the deduplication key — only inserts the delta between
      * remote total and local total per date, so events are never double-counted.
+     * 
+     * Guard: Only processes if not in an echo-loop from our own upload.
      */
     private suspend fun applyRemoteReadingEvents(remoteEvents: List<ReadingEvent>) {
-        Log.d(TAG, "applyRemoteReadingEvents: received ${remoteEvents.size} remote date-totals")
-        if (remoteEvents.isEmpty()) return
+        Log.d(TAG, "applyRemoteReadingEvents: START — received ${remoteEvents.size} remote date-totals")
+        if (remoteEvents.isEmpty()) {
+            Log.d(TAG, "applyRemoteReadingEvents: DONE (empty)")
+            return
+        }
 
         val localEvents = readingStatsRepository.allEvents()
         // Sum all local events per date
         val localByDate = localEvents.groupBy { it.date }
             .mapValues { (_, e) -> e.sumOf { it.pagesRead } }
+
+        Log.d(TAG, "  local totals by date: $localByDate")
 
         // remoteEvents already holds one entry per date (the authoritative total)
         var insertedAny = false
@@ -248,7 +274,7 @@ class SyncViewModel(
             val delta = remote.pagesRead - localTotal
             Log.d(TAG, "  date=${remote.date} remote=${remote.pagesRead} local=$localTotal delta=$delta")
             if (delta > 0) {
-                Log.d(TAG, "  → inserting delta $delta for ${remote.date}")
+                Log.d(TAG, "    → inserting delta $delta for ${remote.date}")
                 applyingRemoteData = true
                 readingStatsRepository.recordReadingEvent(delta, remote.date)
                 insertedAny = true
@@ -261,6 +287,7 @@ class SyncViewModel(
             kotlinx.coroutines.delay(300)
             applyingRemoteData = false
         }
+        Log.d(TAG, "applyRemoteReadingEvents: DONE — inserted=$insertedAny")
     }
 
     /**
