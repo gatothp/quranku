@@ -1,15 +1,21 @@
 package com.quranku.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,11 +34,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -107,6 +115,7 @@ fun AudioRangeSheet(
     var toSurat   by rememberSaveable { mutableStateOf(defaultToSurat) }
     var toAyat    by rememberSaveable { mutableStateOf(defaultToAyat) }
     var loopCount by rememberSaveable { mutableStateOf(1) }  // Slider: 1-10
+    var showSuratWarning by rememberSaveable { mutableStateOf(false) }  // Warning flag
 
     val isSessionActive = rangePlaybackState is RangePlaybackState.Playing
 
@@ -116,9 +125,18 @@ fun AudioRangeSheet(
     val fromAyatClamped = fromAyat.coerceIn(1, fromMaxAyat)
     val toAyatClamped   = toAyat.coerceIn(1, toMaxAyat)
 
-    // Range is valid when "from" position ≤ "to" position in Quran order
-    val isRangeValid = fromSurat < toSurat ||
-        (fromSurat == toSurat && fromAyatClamped <= toAyatClamped)
+    // Check if ayat values are within valid bounds
+    val isFromAyatValid = fromAyat in 1..fromMaxAyat
+    val isToAyatValid = toAyat in 1..toMaxAyat
+
+    // Check if surat ordering is valid: toSurat must be >= fromSurat
+    val isSuratOrderValid = toSurat >= fromSurat
+
+    // Range is valid when all conditions are met
+    val isRangeValid = isSuratOrderValid &&
+        (fromSurat < toSurat ||
+            (fromSurat == toSurat && fromAyatClamped <= toAyatClamped)) &&
+        isFromAyatValid && isToAyatValid
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -173,9 +191,11 @@ fun AudioRangeSheet(
                     suratNames   = suratNames,
                     onSelected   = { s ->
                         fromSurat = s
-                        fromAyat  = 1
+                        fromAyat  = maxAyatForSurat(s)
                         // Auto-fix: toSurat must be ≥ fromSurat
                         if (toSurat < s) { toSurat = s; toAyat = maxAyatForSurat(s) }
+                        // Clear warning if the order is now valid
+                        showSuratWarning = false
                     },
                     modifier     = Modifier.weight(1f),
                 )
@@ -205,8 +225,8 @@ fun AudioRangeSheet(
                     onSelected = { s ->
                         toSurat = s
                         toAyat  = maxAyatForSurat(s)
-                        // Auto-fix: fromSurat must be ≤ toSurat
-                        if (fromSurat > s) { fromSurat = s; fromAyat = 1 }
+                        // Show warning if toSurat < fromSurat (don't auto-fix)
+                        showSuratWarning = s < fromSurat
                     },
                     modifier   = Modifier.weight(1f),
                 )
@@ -219,9 +239,10 @@ fun AudioRangeSheet(
                 )
             }
 
-            if (!isRangeValid) {
+            // ── Warning if toSurat < fromSurat ────────────────────────────────
+            if (showSuratWarning) {
                 Text(
-                    text  = "\"From\" must come before or equal \"To\" in the Quran.",
+                    text  = "⚠ \"To\" surat is less than \"From\" surat.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -269,9 +290,9 @@ fun AudioRangeSheet(
                     onClick  = {
                         val config = RangePlaybackConfig(
                             fromSurat  = fromSurat,
-                            fromAyat   = fromAyatClamped,
+                            fromAyat   = fromAyat,
                             toSurat    = toSurat,
-                            toAyat     = toAyatClamped,
+                            toAyat     = toAyat,
                             loopCount  = loopCount,
                         )
                         onPlay(config)
@@ -393,11 +414,25 @@ private fun AyatNumberField(
     onChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var textValue by rememberSaveable { mutableStateOf(value.toString()) }
+    
+    // Sync textValue with parent value when it changes (e.g., when surat changes)
+    LaunchedEffect(value) {
+        textValue = value.toString()
+    }
+    
     OutlinedTextField(
-        value         = value.toString(),
+        value         = textValue,
         onValueChange = { text ->
+            // Allow user to clear the field or type any number
+            textValue = text
+            
+            // Call onChange with the actual entered value (no clamping)
+            // Validation will occur in the parent component
             val n = text.trim().toIntOrNull()
-            if (n != null) onChange(n.coerceIn(1, maxAyat.coerceAtLeast(1)))
+            if (n != null && n > 0) {
+                onChange(n)  // ← Pass raw value, don't clamp here
+            }
         },
         label         = { Text(label) },
         singleLine    = true,
@@ -407,8 +442,9 @@ private fun AyatNumberField(
     )
 }
 
-// ── Loop count selector (slider 1-10) ───────────────────────────────────────
+// ── Loop count selector (bullet slider 1-10) ─────────────────────────────────
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LoopCountSelector(
     selected: Int,
@@ -416,9 +452,9 @@ private fun LoopCountSelector(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier            = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
     ) {
         // ── Display value ─────────────────────────────────────────────────────
         Text(
@@ -428,13 +464,52 @@ private fun LoopCountSelector(
             color = MaterialTheme.colorScheme.primary,
         )
 
-        // ── Slider ────────────────────────────────────────────────────────────
+        // Bullet slider — steps 1-10, slim track + small circle thumb
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val trackColor   = MaterialTheme.colorScheme.surfaceVariant
         Slider(
-            value         = selected.toFloat(),
+            value = selected.toFloat(),
             onValueChange = { onSelect(it.toInt()) },
-            valueRange    = 1f..10f,
-            steps         = 8,  // 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
-            modifier      = Modifier.fillMaxWidth(),
+            valueRange = 1f..10f,
+            steps = 8,  // 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+            colors = SliderDefaults.colors(
+                thumbColor        = primaryColor,
+                activeTrackColor  = primaryColor,
+                inactiveTrackColor = trackColor,
+            ),
+            thumb = {
+                // 20dp circle — noticeably smaller than the default
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .background(color = primaryColor, shape = CircleShape)
+                )
+            },
+            track = { sliderState ->
+                // 3dp tall pill track — much slimmer than M3 default
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .size(height = 3.dp, width = 0.dp),  // height drives thickness
+                ) {
+                    // inactive (full width background)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .size(height = 3.dp, width = 0.dp)
+                            .background(color = trackColor, shape = RoundedCornerShape(50))
+                    )
+                    // active (fraction of width)
+                    val fraction = (selected.toFloat() - 1f) / (10f - 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(color = primaryColor, shape = RoundedCornerShape(50))
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
 
         // ── Range labels ──────────────────────────────────────────────────────

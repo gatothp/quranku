@@ -727,7 +727,10 @@ fun QurankulApp() {
                 }
             },
             rangePlaybackState = rangePlaybackState,
-            onPlay             = { config -> audioVm.playRange(config) },
+            onPlay             = { config -> 
+                audioVm.playRange(config)
+                showRangeSheet = false
+            },
             onStop             = { audioVm.stopRange() },
             onDismiss          = { showRangeSheet = false },
         )
