@@ -55,6 +55,10 @@ class SyncViewModel(
      *  so we don't re-upload a page we just received (avoid echo loop). */
     private var lastRemotePageUpdatedAt: Long = 0L
 
+    /** True once we've done an initial pull on this sign-in session.
+     *  Prevents re-pulling the same data multiple times. */
+    private var hasInitialPulled = false
+
     private val _syncState = MutableStateFlow(SyncState())
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
@@ -108,6 +112,53 @@ class SyncViewModel(
         viewModelScope.launch {
             syncRepository.stopListening()
             authRepository.signOut()
+            hasInitialPulled = false  // Reset for next sign-in
+        }
+    }
+
+    /**
+     * Performs a one-time pull of all remote data from Firestore to initialize
+     * local state on sign-in or app resume. This ensures the device has the latest
+     * remote state before listeners start.
+     * 
+     * Internally calls [applyRemoteBookmarks], [applyRemoteFavorites], 
+     * [applyRemoteReadingEvents], and [applyRemoteLastPage].
+     * 
+     * Guards: Only runs once per sign-in session to prevent redundant fetches.
+     */
+    suspend fun performInitialPull(uid: String) {
+        if (hasInitialPulled) {
+            Log.d(TAG, "performInitialPull: already done this session")
+            return
+        }
+        Log.d(TAG, "performInitialPull: START for uid=$uid")
+        try {
+            // Fetch all remote data from Firestore via the sync repository's internal queries
+            // We'll add helper methods in SyncRepository to support this
+            val bookmarks = syncRepository.fetchRemoteBookmarks(uid)
+            val favorites = syncRepository.fetchRemoteFavorites(uid)
+            val events = syncRepository.fetchRemoteReadingEvents(uid)
+            val lastPage = syncRepository.fetchRemoteLastPage(uid)
+
+            // Apply all remote data locally
+            applyingRemoteData = true
+            try {
+                applyRemoteBookmarks(bookmarks)
+                applyRemoteFavorites(favorites)
+                applyRemoteReadingEvents(events)
+                if (lastPage != null) {
+                    applyRemoteLastPage(lastPage.first, lastPage.second)
+                }
+            } finally {
+                kotlinx.coroutines.delay(300)
+                applyingRemoteData = false
+            }
+            
+            hasInitialPulled = true
+            Log.d(TAG, "performInitialPull: DONE")
+        } catch (e: Exception) {
+            Log.e(TAG, "performInitialPull: FAILED — ${e.message}", e)
+            // Don't mark as pulled on failure — retry on next resume
         }
     }
 
@@ -200,13 +251,52 @@ class SyncViewModel(
     /** True while remote data is being applied — callers should skip outbound sync. */
     fun isApplyingRemoteData(): Boolean = applyingRemoteData
 
+    /**
+     * Public method to trigger a refresh pull when app resumes.
+     * If signed in, performs a pull (even if we've already done one this session)
+     * to catch up with changes from other devices while offline.
+     * 
+     * This is different from [performInitialPull] which only runs once per session;
+     * this method always runs to ensure we're up-to-date on app resume.
+     */
+    fun pullDataOnResume() {
+        val uid = _syncState.value.user?.uid ?: return
+        viewModelScope.launch {
+            Log.d(TAG, "pullDataOnResume: triggered for uid=$uid")
+            try {
+                val bookmarks = syncRepository.fetchRemoteBookmarks(uid)
+                val favorites = syncRepository.fetchRemoteFavorites(uid)
+                val events = syncRepository.fetchRemoteReadingEvents(uid)
+                val lastPage = syncRepository.fetchRemoteLastPage(uid)
+
+                applyingRemoteData = true
+                try {
+                    applyRemoteBookmarks(bookmarks)
+                    applyRemoteFavorites(favorites)
+                    applyRemoteReadingEvents(events)
+                    if (lastPage != null) {
+                        applyRemoteLastPage(lastPage.first, lastPage.second)
+                    }
+                } finally {
+                    kotlinx.coroutines.delay(300)
+                    applyingRemoteData = false
+                }
+                Log.d(TAG, "pullDataOnResume: complete")
+            } catch (e: Exception) {
+                Log.e(TAG, "pullDataOnResume: FAILED — ${e.message}", e)
+            }
+        }
+    }
+
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private fun startSync(uid: String) {
-        // Upload local state FIRST, then start listeners.
-        // This ensures Firestore has the authoritative local state before
-        // any incoming snapshot can overwrite it.
+        // Perform one-time initial pull first, then upload, then start listeners
         viewModelScope.launch {
+            // Step 1: Pull remote data to catch up with other devices
+            performInitialPull(uid)
+
+            // Step 2: Upload local state to ensure this device's data is on Firestore
             val bookmarks = bookmarkRepository.list().first()
             syncRepository.uploadBookmarks(uid, bookmarks)
             bookmarksUploadedOnce = true
@@ -221,7 +311,7 @@ class SyncViewModel(
             val page = settingsRepository.lastPage.first()
             syncRepository.uploadLastPage(uid, page)
 
-            // Only start listeners AFTER uploads are done
+            // Only start listeners AFTER pull + uploads are done
             syncRepository.startListening(
                 uid             = uid,
                 onBookmarks     = { remoteBookmarks -> applyRemoteBookmarks(remoteBookmarks) },

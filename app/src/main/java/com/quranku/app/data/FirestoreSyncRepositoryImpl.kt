@@ -247,6 +247,67 @@ class FirestoreSyncRepositoryImpl(
         _syncStatus.value = SyncStatus.NOT_SIGNED_IN
     }
 
+    // ── Pull (fetch-once) operations for initial sync ─────────────────────────
+
+    override suspend fun fetchRemoteBookmarks(uid: String): List<BookmarkEntry> {
+        return try {
+            val snapshot = db.collection("users").document(uid)
+                .collection("bookmarks")
+                .get().await()
+            snapshot.documents.mapNotNull { it.toBookmarkEntry() }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchRemoteBookmarks failed: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    override suspend fun fetchRemoteFavorites(uid: String): List<FavoriteEntry> {
+        return try {
+            val snapshot = db.collection("users").document(uid)
+                .collection("favorites")
+                .get().await()
+            snapshot.documents.mapNotNull { it.toFavoriteEntry() }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchRemoteFavorites failed: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    override suspend fun fetchRemoteReadingEvents(uid: String): List<ReadingEvent> {
+        return try {
+            val snapshot = db.collection("users").document(uid)
+                .collection("reading_events")
+                .get().await()
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val pagesRead = doc.getLong("pagesRead")?.toInt() ?: return@mapNotNull null
+                    val date      = java.time.LocalDate.parse(doc.getString("date") ?: return@mapNotNull null)
+                    ReadingEvent(pagesRead = pagesRead, date = date)
+                } catch (e: Exception) {
+                    Log.e(TAG, "failed to parse reading event doc ${doc.id}: ${e.message}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchRemoteReadingEvents failed: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    override suspend fun fetchRemoteLastPage(uid: String): Pair<Int, Long>? {
+        return try {
+            val snapshot = db.collection("users").document(uid)
+                .collection("settings").document("last_page")
+                .get().await()
+            val page      = snapshot.getLong("page")?.toInt() ?: return null
+            val updatedAt = snapshot.getLong("updatedAt") ?: return null
+            Pair(page, updatedAt)
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchRemoteLastPage failed: ${e.message}", e)
+            null
+        }
+    }
+
     // ── Firestore ↔ Domain mappers ────────────────────────────────────────────
 
     private fun BookmarkEntry.toFirestoreMap(updatedAt: Long): Map<String, Any?> = mapOf(

@@ -1,5 +1,6 @@
 package com.quranku.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +30,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,12 +54,14 @@ import com.quranku.app.viewmodel.TranslationViewModel
 // ── Per-ayat ModalBottomSheet ─────────────────────────────────────────────────
 
 /**
- * A [ModalBottomSheet] displaying the Indonesian Kemenag translation for a single ayat.
+ * A full-screen [ModalBottomSheet] displaying the Indonesian Kemenag translation for a single ayat.
  *
  * **Header** (Requirement 8.3): Arabic surat name and ayat number, with a copy icon
  * in the upper-right corner to copy the Arabic text and translation to the clipboard.
+ * Also includes a back arrow to dismiss the sheet.
  *
- * **Body**: the translation paragraph rendered in `bodyMedium`.
+ * **Body**: the translation paragraph rendered in `bodyMedium`, with full scrolling support
+ * to accommodate long translations.
  *
  * **Unavailable state** (Requirement 8.5): when the translation file is missing, an
  * inline "Translation unavailable for this ayat." message is shown.
@@ -73,7 +81,7 @@ fun SingleAyatTranslationSheet(
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
 ) {
     val uiState by translationViewModel.singleAyatState.collectAsStateWithLifecycle()
 
@@ -82,16 +90,179 @@ fun SingleAyatTranslationSheet(
         sheetState = sheetState,
         modifier = modifier,
     ) {
-        SingleAyatSheetContent(
+        SingleAyatSheetFullScreen(
             uiState = uiState,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
+            onDismiss = onDismiss,
         )
     }
 }
 
 /**
  * Inner content of the per-ayat translation sheet, extracted so it can be used in
+ * Compose Previews and tested independently of the [ModalBottomSheet] scaffold.
+ *
+ * Requirements: 8.1, 8.2, 8.3, 8.5
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SingleAyatSheetFullScreen(
+    uiState: SingleAyatUiState,
+    arabicFontSize: Float = 18f,
+    translationFontSize: Float = 14f,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clipboardManager = LocalClipboardManager.current
+    val toastState = rememberCopyToastState()
+    val scrollState = rememberScrollState()
+
+    Surface(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            // Top app bar with back button and title
+            TopAppBar(
+                title = {
+                    Text(
+                        text = when (uiState) {
+                            is SingleAyatUiState.Success -> "${uiState.arabicSuratName} ${uiState.ayat}"
+                            is SingleAyatUiState.Unavailable -> "${uiState.arabicSuratName} ${uiState.ayat}"
+                            else -> "Translation"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                },
+                actions = {
+                    if (uiState is SingleAyatUiState.Success) {
+                        IconButton(
+                            onClick = {
+                                val header = "${uiState.arabicSuratName} ${uiState.ayat}\n"
+                                val arabic = uiState.arabicText?.let { "$it\n" } ?: ""
+                                clipboardManager.setText(
+                                    AnnotatedString("$header$arabic${uiState.translationText}")
+                                )
+                                toastState.show(
+                                    "${uiState.arabicSuratName} ${uiState.ayat} dikopi"
+                                )
+                            },
+                            modifier = Modifier.semantics { contentDescription = "Copy ayat and translation" },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                },
+            )
+
+            // Scrollable content area
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 24.dp, vertical = 24.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (uiState) {
+                        is SingleAyatUiState.Loading -> {
+                            // Centered progress indicator while I/O is running
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(200.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .semantics { contentDescription = "Loading translation" },
+                                )
+                            }
+                        }
+
+                        is SingleAyatUiState.Success -> {
+                            // Arabic Uthmani text (right-to-left, shown before translation)
+                            if (uiState.arabicText != null) {
+                                Text(
+                                    text = uiState.arabicText,
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontSize = arabicFontSize.sp,
+                                        textDirection = TextDirection.Rtl,
+                                        textAlign = TextAlign.Right
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            // Divider
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+
+                            // Translation text (bodyMedium per design spec)
+                            Text(
+                                text = uiState.translationText,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = translationFontSize.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = (translationFontSize + 4).sp,
+                            )
+                        }
+
+                        is SingleAyatUiState.Unavailable -> {
+                            // Inline unavailable message (Requirement 8.5)
+                            Text(
+                                text = "Translation unavailable for this ayat.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        is SingleAyatUiState.Error -> {
+                            // General error row (e.g. ayat not in index — should be rare)
+                            Text(
+                                text = uiState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        CopyToast(state = toastState)
+    }
+}
+
+/**
+ * Inner content of the per-ayat translation sheet (legacy), extracted so it can be used in
  * Compose Previews and tested independently of the [ModalBottomSheet] scaffold.
  *
  * Requirements: 8.1, 8.2, 8.3, 8.5

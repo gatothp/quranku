@@ -68,4 +68,33 @@ interface SyncRepository {
 
     /** Stops all active Firestore listeners. Call on sign-out. */
     fun stopListening()
+
+    /**
+     * Performs a one-time pull (fetch) of remote bookmarks from Firestore for [uid].
+     * Used for initial sync when app resumes or user signs in.
+     * Does not start listeners — call [startListening] separately.
+     */
+    suspend fun fetchRemoteBookmarks(uid: String): List<BookmarkEntry>
+
+    /**
+     * Performs a one-time pull (fetch) of remote favorites from Firestore for [uid].
+     * Used for initial sync when app resumes or user signs in.
+     * Does not start listeners — call [startListening] separately.
+     */
+    suspend fun fetchRemoteFavorites(uid: String): List<FavoriteEntry>
+
+    /**
+     * Performs a one-time pull (fetch) of remote reading events from Firestore for [uid].
+     * Used for initial sync when app resumes or user signs in.
+     * Does not start listeners — call [startListening] separately.
+     */
+    suspend fun fetchRemoteReadingEvents(uid: String): List<ReadingEvent>
+
+    /**
+     * Performs a one-time pull (fetch) of remote last-read page from Firestore for [uid].
+     * Returns a Pair of (page, updatedAt) or null if not found.
+     * Used for initial sync when app resumes or user signs in.
+     * Does not start listeners — call [startListening] separately.
+     */
+    suspend fun fetchRemoteLastPage(uid: String): Pair<Int, Long>?
 }
