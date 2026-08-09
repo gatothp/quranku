@@ -1,6 +1,241 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Quranku</string>
+
+    <!-- ── App language (Settings) ─────────────────────────────────────── -->
+    <string name="settings_language_label">Language</string>
+    <string name="app_language_system_default">System default</string>
+    <string name="app_language_english">English</string>
+    <string name="app_language_indonesian">Indonesian</string>
+
+    <!-- ── Settings screen ──────────────────────────────────────────────── -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_translation">Translation</string>
+    <string name="settings_translation_indonesian">Indonesian (Kemenag)</string>
+    <string name="settings_translation_english">English (Yusuf Ali)</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_dark_mode">Dark Mode</string>
+    <string name="settings_section_font_size">Font size</string>
+    <string name="settings_font_preview_translation">Translation</string>
+    <string name="settings_section_audio">Audio</string>
+    <string name="settings_reciter_label">Reciter</string>
+    <string name="settings_section_tilawah_progress">Tilawah Progress</string>
+    <string name="settings_target_pages_per_day">Target pages per day</string>
+
+    <!-- ── Common actions ───────────────────────────────────────────────── -->
+    <string name="action_retry">Retry</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_add_to_favorites">Add to favorites</string>
+
+    <!-- ── ReaderScreen ─────────────────────────────────────────────────── -->
+    <string name="reader_last_page">You\'re on the last page.</string>
+    <string name="reader_first_page">You\'re on the first page.</string>
+    <string name="reader_load_error">Couldn\'t load page %1$d</string>
+    <string name="favorite_save_error">Could not save favorite. Please try again.</string>
+    <string name="reader_default_title">Quran</string>
+    <string name="reader_subtitle_page_juz">Page %1$d, Juz\' %2$d</string>
+    <string name="reader_stop_recitation">Stop recitation</string>
+    <string name="reader_play_recitation">Play recitation</string>
+    <string name="bookmark_set_desc">Bookmark set</string>
+    <string name="bookmark_set_action_desc">Set bookmark</string>
+    <string name="reader_view_translation_desc">View translation</string>
+    <string name="reader_rotate_screen_desc">Rotate screen</string>
+    <string name="reader_loading_page_desc">Loading page %1$d</string>
+    <string name="favorite_added">Ayat added to favorites.</string>
+    <string name="favorite_removed">Ayat removed from favorites.</string>
+    <string name="share_chooser_title">Send to…</string>
+    <string name="add_favorite_dialog_title">Add to favorites</string>
+    <string name="add_favorite_label_hint">Label (optional)</string>
+    <string name="add_favorite_name_too_long">Max 50 characters</string>
+    <string name="reader_page_surat_desc">Quran page %1$d, Surat %2$s</string>
+    <string name="reader_page_desc">Quran page %1$d</string>
+    <string name="translation_loading_desc">Loading page translations</string>
+    <string name="translation_copy_all_desc">Copy all translations</string>
+    <string name="translation_page_copied_toast">Page %1$d copied</string>
+    <string name="translation_unavailable">Translation unavailable for this ayat.</string>
+    <string name="translation_no_ayats">No ayats found for this page.</string>
+
+    <!-- ── AyatContextMenu ──────────────────────────────────────────────── -->
+    <string name="audio_stop_desc">Stop audio</string>
+    <string name="translation_view_for_desc">View translation for %1$s %2$d</string>
+    <string name="favorite_remove_desc">Remove from favorites</string>
+    <string name="ask_chatgpt_desc">Ask ChatGPT about this ayat</string>
+
+    <!-- ── ChatGPT tafsir prompt ────────────────────────────────────────── -->
+    <string name="chatgpt_tafsir_prompt">Based on tafsir books, asbabun nuzul, hadith, and stories of the prophets, companions, and righteous people, explain the tafsir of Surat %1$s ayat %2$d</string>
+
+    <!-- ── BookmarksScreen ──────────────────────────────────────────────── -->
+    <string name="bookmark_action_cancel">Cancel</string>
+    <string name="bookmark_action_save">Save</string>
+    <string name="bookmark_action_done">Done</string>
+    <string name="bookmark_action_rename">Rename</string>
+    <string name="bookmark_action_delete">Delete</string>
+    <string name="bookmark_name_label">Name</string>
+    <string name="bookmark_page_name_default">Page %1$d</string>
+    <string name="bookmark_set_tilawah_progress_desc">Set tilawah progress to page %1$d</string>
+    <string name="bookmark_limit_reached_desc">Bookmark limit reached</string>
+    <string name="bookmark_add_for_page_desc">Add bookmark for page %1$d</string>
+    <string name="bookmark_sheet_title_set_tilawah">Set tilawah progress</string>
+    <string name="bookmark_sheet_title_add">Add bookmark</string>
+    <string name="bookmark_sheet_title_rename">Rename bookmark</string>
+    <string name="bookmark_name_too_long">Name must be %1$d characters or fewer</string>
+    <string name="bookmark_name_char_count">%1$d / %2$d</string>
+    <string name="bookmark_checklist_title">Set bookmarks for page %1$d</string>
+    <string name="bookmark_tilawah_desc">Tilawah bookmark</string>
+    <string name="bookmark_user_desc">User bookmark</string>
+    <string name="bookmark_page_label">Page %1$d</string>
+    <string name="bookmark_limit_reached_message">You\'ve reached the maximum of %1$d bookmarks.</string>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_close_desc">Close bookmarks</string>
+    <string name="bookmark_add_button">Add Bookmark</string>
+    <string name="bookmark_tilawah_progress_page">Tilawah progress · Page %1$d</string>
+    <string name="bookmark_more_options_desc">More options for %1$s</string>
+    <string name="bookmarks_empty_state">No bookmarks yet. Use the bookmark icon in the reader to save your progress.</string>
+
+    <!-- ── FavoritesScreen ──────────────────────────────────────────────── -->
+    <string name="favorites_title">Favorites</string>
+    <string name="favorites_close_desc">Close favorites</string>
+    <string name="favorite_desc">Favorite: %1$s %2$d</string>
+    <string name="favorite_more_options_desc">More options for %1$s</string>
+    <string name="favorite_rename_dialog_title">Rename favorite</string>
+    <string name="favorite_delete_error">Could not delete favorite. Please try again.</string>
+    <string name="favorite_added_toast">%1$s %2$d added to favorites</string>
+    <string name="favorites_empty_state">No favorites yet. Tap the star icon to save your favorite pages.</string>
+
+    <!-- ── GoToAyatSheet ────────────────────────────────────────────────── -->
+    <string name="goto_title">Go to</string>
+    <string name="goto_page_label">Page</string>
+    <string name="goto_page_placeholder">1–604</string>
+    <string name="goto_surat_label">Surat</string>
+    <string name="goto_surat_placeholder">Name or number</string>
+    <string name="goto_ayat_label">Ayat</string>
+    <string name="goto_ayat_placeholder">\u2265 1</string>
+    <string name="goto_unknown_surat">Unknown</string>
+    <string name="goto_error_ayat_exceeds_max">Surat %1$d only has %2$d ayat.</string>
+    <string name="goto_error_page_not_resolved">Could not resolve page for surat %1$d ayat %2$d.</string>
+    <string name="goto_error_invalid_input">Enter valid page (1–604), or surat (1–114) and ayat.</string>
+    <string name="goto_action_go">Go</string>
+
+    <!-- ── TranslationScreen ────────────────────────────────────────────── -->
+    <string name="action_back">Back</string>
+    <string name="translation_screen_title_fallback">Translation</string>
+    <string name="translation_copy_ayat_desc">Copy ayat and translation</string>
+    <string name="translation_ayat_copied_toast">%1$s %2$d copied</string>
+    <string name="translation_loading_single_desc">Loading translation</string>
+    <string name="translation_no_ayats_for_page">No ayats found for page %1$d.</string>
+
+    <!-- ── AudioRangeSheet ──────────────────────────────────────────────── -->
+    <string name="audio_range_title">Play Recitation</string>
+    <string name="audio_range_from">From</string>
+    <string name="audio_range_to">To</string>
+    <string name="audio_range_surat_order_warning">\u26A0 Surat should be in order.</string>
+    <string name="audio_range_repeat">Repeat</string>
+    <string name="audio_action_stop">Stop</string>
+    <string name="audio_action_play">Play</string>
+    <string name="audio_surat_number_fallback">Surat %1$d</string>
+    <string name="audio_range_downloading">Downloading\u2026</string>
+    <string name="audio_range_playing">\u25B6 Playing</string>
+    <string name="audio_range_loop_label">Loop %1$s</string>
+    <string name="audio_range_ayat_bounds">1\u2013%1$d</string>
+
+    <!-- ── HomeScreen ───────────────────────────────────────────────────── -->
+    <string name="home_logo_desc">Quranku Logo</string>
+    <string name="home_app_name">Quranku</string>
+    <string name="home_sync_status_synced">Synced</string>
+    <string name="home_sync_status_syncing">Syncing\u2026</string>
+    <string name="home_sync_status_offline">Offline</string>
+    <string name="home_sync_status_error">Sync error</string>
+    <string name="home_sync_status_not_signed_in">Not signed in</string>
+    <string name="home_signed_in_as">Signed in as %1$s</string>
+    <string name="home_sign_in">Sign in</string>
+    <string name="home_page_fallback">Page %1$d</string>
+    <string name="home_continue_reading">Continue reading</string>
+    <string name="home_play_desc">Play</string>
+    <string name="home_nav_last_read">Last Read</string>
+    <string name="home_nav_go_to">Go To</string>
+    <string name="home_nav_search">Search</string>
+    <string name="home_nav_bookmarks">Bookmarks</string>
+    <string name="home_nav_favorites">Favorites</string>
+    <string name="home_nav_juz">Juz</string>
+    <string name="home_nav_settings">Settings</string>
+    <string name="home_nav_help">Help</string>
+    <string name="home_nav_about">About</string>
+    <string name="home_tilawah_title">My Tilawah</string>
+    <string name="home_stats_today">Today</string>
+    <string name="home_stats_week">This Week</string>
+    <string name="home_stats_month">This Month</string>
+    <string name="home_stats_pages_unit">pages</string>
+
+    <!-- ── LastReadScreen ───────────────────────────────────────────────── -->
+    <string name="last_read_title">Last Read</string>
+    <string name="last_read_close_desc">Close last read</string>
+    <string name="last_read_page_fallback">Page %1$d</string>
+    <string name="last_read_page_desc">Last read page %1$d</string>
+    <string name="last_read_empty_state">No reading history yet. Start reading to see your recent pages here.</string>
+    <string name="last_read_time_just_now">Just now</string>
+    <string name="last_read_time_minutes">%1$d min ago</string>
+    <string name="last_read_time_hours">%1$d h ago</string>
+    <string name="last_read_time_days">%1$d d ago</string>
+
+    <!-- ── SearchScreen ──────────────────────────────────────────────────── -->
+    <string name="search_placeholder">Search translation\u2026</string>
+    <string name="search_navigate_up_desc">Navigate up</string>
+    <string name="search_submit_desc">Submit search</string>
+    <string name="search_idle_state">Search the Indonesian translation of any ayat.</string>
+    <string name="search_page_label">Page %1$d</string>
+
+    <!-- ── AboutScreen ───────────────────────────────────────────────────── -->
+    <string name="about_logo_desc">Quranku logo</string>
+    <string name="about_version">Version 1.0.0</string>
+    <string name="about_description">This app helps us to read and understand the Quran.</string>
+    <string name="about_feedback_label">For comments or feedback, please visit</string>
+    <string name="about_credits_title">Thanks to:</string>
+    <string name="about_credit_quran_image">Quran image</string>
+    <string name="about_credit_quran_text">Quran Arabic text</string>
+    <string name="about_credit_translation_id">Indonesian translation</string>
+    <string name="about_credit_translation_en">English translation</string>
+    <string name="about_credit_audio">Quran audio</string>
+    <string name="about_credit_icons">Icon</string>
+
+    <!-- ── EditionSelectorSheet ──────────────────────────────────────────── -->
+    <string name="edition_selector_title">Mushaf edition</string>
+    <string name="edition_selector_empty">No editions available.</string>
+    <string name="edition_selector_active_desc">Active</string>
+
+    <!-- ── StatisticsScreen ──────────────────────────────────────────────── -->
+    <string name="statistics_title">Reading statistics</string>
+    <string name="statistics_today">Today</string>
+    <string name="statistics_week">This week</string>
+    <string name="statistics_month">This month</string>
+    <string name="statistics_today_desc">Today: %1$d pages read</string>
+    <string name="statistics_week_desc">This week: %1$d pages read</string>
+    <string name="statistics_month_desc">This month: %1$d pages read</string>
+    <string name="statistics_empty_state">No reading recorded yet. Advance your tilawah bookmark as you read to start tracking progress.</string>
+
+    <!-- ── HelpScreen ────────────────────────────────────────────────────── -->
+    <string name="help_title">Help</string>
+    <string name="help_close_desc">Close help</string>
+    <string name="help_section_getting_started">Getting Started</string>
+    <string name="help_section_reading">Reading</string>
+    <string name="help_section_bookmarks">Bookmarks</string>
+    <string name="help_section_audio">Audio</string>
+    <string name="help_section_search">Search</string>
+    <string name="help_section_sync">Sync</string>
+    
+    <string name="help_getting_started_content">Welcome to Quranku! This app helps you read and understand the Quran.\n\nTo start reading, tap the green \"Continue reading\" card on the home screen, or use the \"Go To\" button to navigate to a specific page, surat, or ayat.</string>
+    <string name="help_reading_content">• Swipe left or right to turn pages\n• Tap the page to show/hide the top bar\n• Tap the translation icon to view Indonesian or English translation\n• Long-press an ayat to copy, share, or listen to audio\n• Use the rotation icon to switch between portrait and landscape</string>
+    <string name="help_bookmarks_content">• Tilawah bookmark: tracks your daily reading progress (green icon)\n• User bookmarks: save up to 4 important pages (star icon)\n• Tap the bookmark icon in the reader to set or move bookmarks\n• Access all bookmarks from the home screen</string>
+    <string name="help_audio_content">• Long-press an ayat to play audio for that ayat\n• Tap the audio icon in the top bar to play a range of ayats\n• Choose your preferred reciter in Settings\n• Audio files are downloaded automatically</string>
+    <string name="help_search_content">• Search the Indonesian translation from the home screen\n• Enter any word or phrase (1-200 characters)\n• Results show up to 50 matching ayats\n• Tap a result to view the full ayat and translation</string>
+    <string name="help_sync_content">• Sign in with Google to sync your bookmarks and favorites across devices\n• Tap the account icon to sign in\n• Your reading progress syncs automatically when signed in\n• Data is stored securely in your Google account</string>
+
+    <!-- ── ViewModel Messages ────────────────────────────────────────────── -->
+    <string name="search_msg_enter_text">Enter some text to search.</string>
+    <string name="search_msg_truncated">Showing first 50 of many matches — refine your search.</string>
+    <string name="search_msg_no_results">No ayat matched \u201c%1$s\u201d. Try different words.</string>
+    <string name="bookmark_msg_limit_reached">You\'ve reached the maximum of %1$d bookmarks.</string>
+
     <!--
         Firebase Google Sign-In Web Client ID.
         This value is auto-generated by the google-services plugin from google-services.json.

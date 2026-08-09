@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quranku.app.R
 import com.quranku.app.viewmodel.PageAyatItem
 import com.quranku.app.viewmodel.PageTranslationUiState
 import com.quranku.app.viewmodel.SingleAyatUiState
@@ -117,6 +119,10 @@ internal fun SingleAyatSheetFullScreen(
     val clipboardManager = LocalClipboardManager.current
     val toastState = rememberCopyToastState()
     val scrollState = rememberScrollState()
+    val titleFallback = stringResource(R.string.translation_screen_title_fallback)
+    val backDesc = stringResource(R.string.action_back)
+    val copyAyatDesc = stringResource(R.string.translation_copy_ayat_desc)
+    val ayatCopiedTemplate = stringResource(R.string.translation_ayat_copied_toast)
 
     Surface(
         modifier = modifier
@@ -135,7 +141,7 @@ internal fun SingleAyatSheetFullScreen(
                         text = when (uiState) {
                             is SingleAyatUiState.Success -> "${uiState.arabicSuratName} ${uiState.ayat}"
                             is SingleAyatUiState.Unavailable -> "${uiState.arabicSuratName} ${uiState.ayat}"
-                            else -> "Translation"
+                            else -> titleFallback
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -144,7 +150,7 @@ internal fun SingleAyatSheetFullScreen(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = backDesc,
                         )
                     }
                 },
@@ -158,10 +164,10 @@ internal fun SingleAyatSheetFullScreen(
                                     AnnotatedString("$header$arabic${uiState.translationText}")
                                 )
                                 toastState.show(
-                                    "${uiState.arabicSuratName} ${uiState.ayat} dikopi"
+                                    ayatCopiedTemplate.format(uiState.arabicSuratName, uiState.ayat)
                                 )
                             },
-                            modifier = Modifier.semantics { contentDescription = "Copy ayat and translation" },
+                            modifier = Modifier.semantics { contentDescription = copyAyatDesc },
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
@@ -195,10 +201,11 @@ internal fun SingleAyatSheetFullScreen(
                                     .fillMaxWidth()
                                     .height(200.dp),
                             ) {
+                                val loadingDesc = stringResource(R.string.translation_loading_single_desc)
                                 CircularProgressIndicator(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .semantics { contentDescription = "Loading translation" },
+                                        .semantics { contentDescription = loadingDesc },
                                 )
                             }
                         }
@@ -238,7 +245,7 @@ internal fun SingleAyatSheetFullScreen(
                         is SingleAyatUiState.Unavailable -> {
                             // Inline unavailable message (Requirement 8.5)
                             Text(
-                                text = "Translation unavailable for this ayat.",
+                                text = stringResource(R.string.translation_unavailable),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -295,16 +302,18 @@ internal fun SingleAyatSheetContent(
                         .fillMaxWidth()
                         .height(160.dp),
                 ) {
+                    val loadingDesc = stringResource(R.string.translation_loading_single_desc)
                     CircularProgressIndicator(
                         modifier = Modifier
                             .size(48.dp)
-                            .semantics { contentDescription = "Loading translation" },
+                            .semantics { contentDescription = loadingDesc },
                     )
                 }
             }
 
             is SingleAyatUiState.Success -> {
                 // Header with copy icon (Req 8.3)
+                val ayatCopiedTemplate = stringResource(R.string.translation_ayat_copied_toast)
                 AyatHeader(
                     surat = uiState.surat,
                     arabicSuratName = uiState.arabicSuratName,
@@ -317,7 +326,7 @@ internal fun SingleAyatSheetContent(
                             AnnotatedString("$header$arabic${uiState.translationText}")
                         )
                         toastState.show(
-                            "${uiState.arabicSuratName} ${uiState.ayat} dikopi"
+                            ayatCopiedTemplate.format(uiState.arabicSuratName, uiState.ayat)
                         )
                     },
                 )
@@ -357,7 +366,7 @@ internal fun SingleAyatSheetContent(
 
                 // Inline unavailable message (Requirement 8.5)
                 Text(
-                    text = "Translation unavailable for this ayat.",
+                    text = stringResource(R.string.translation_unavailable),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -443,10 +452,11 @@ internal fun PageTranslationSheetContent(
                     .fillMaxWidth()
                     .height(200.dp),
             ) {
+                val loadingDesc = stringResource(R.string.translation_loading_desc)
                 CircularProgressIndicator(
                     modifier = Modifier
                         .size(48.dp)
-                        .semantics { contentDescription = "Loading page translations" },
+                        .semantics { contentDescription = loadingDesc },
                 )
             }
         }
@@ -469,7 +479,7 @@ internal fun PageTranslationSheetContent(
                     .padding(horizontal = 32.dp),
             ) {
                 Text(
-                    text = "No ayats found for page ${uiState.page}.",
+                    text = stringResource(R.string.translation_no_ayats_for_page, uiState.page),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -514,17 +524,19 @@ private fun PageTranslationList(
 ) {
     val clipboardManager = LocalClipboardManager.current
     val toastState = rememberCopyToastState()
+    val translationUnavailableMsg = stringResource(R.string.translation_unavailable)
+    val pageCopiedTemplate = stringResource(R.string.translation_page_copied_toast)
 
     val onCopyAll: () -> Unit = {
         val text = items.joinToString("\n\n") { item ->
             val header = "${item.arabicSuratName} ${item.ayat}"
             val arabic = item.arabicText?.let { "\n$it" } ?: ""
             val translation = item.translationText
-                ?: "Translation unavailable for this ayat."
+                ?: translationUnavailableMsg
             "$header$arabic\n$translation"
         }
         clipboardManager.setText(AnnotatedString(text))
-        if (page > 0) toastState.show("Halaman $page dikopi")
+        if (page > 0) toastState.show(pageCopiedTemplate.format(page))
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -593,9 +605,10 @@ private fun PageAyatRow(
                 modifier = Modifier.weight(1f),
             )
             if (onCopyAll != null) {
+                val copyAllDesc = stringResource(R.string.translation_copy_all_desc)
                 IconButton(
                     onClick = onCopyAll,
-                    modifier = Modifier.semantics { contentDescription = "Copy all translations" },
+                    modifier = Modifier.semantics { contentDescription = copyAllDesc },
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentCopy,
@@ -631,7 +644,7 @@ private fun PageAyatRow(
             )
         } else {
             Text(
-                text = "Translation unavailable for this ayat.",
+                text = stringResource(R.string.translation_unavailable),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = translationFontSize.sp
                 ),
@@ -674,9 +687,10 @@ internal fun AyatHeader(
             modifier = Modifier.weight(1f),
         )
         if (onCopy != null) {
+            val copyAyatDesc = stringResource(R.string.translation_copy_ayat_desc)
             IconButton(
                 onClick = onCopy,
-                modifier = Modifier.semantics { contentDescription = "Copy ayat and translation" },
+                modifier = Modifier.semantics { contentDescription = copyAyatDesc },
             ) {
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,

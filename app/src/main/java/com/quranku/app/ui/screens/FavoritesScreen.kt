@@ -50,9 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.FavoriteEntry
 import com.quranku.app.viewmodel.FavoritesViewModel
@@ -147,11 +149,14 @@ private fun FavoritesScreenContent(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var renameTargetEntry by remember { mutableStateOf<FavoriteEntry?>(null) }
+    val addErrorMsg = stringResource(R.string.favorite_save_error)
+    val deleteErrorMsg = stringResource(R.string.favorite_delete_error)
+    val addedToastTemplate = stringResource(R.string.favorite_added_toast)
 
     // Show add error snackbar when addError flag is true (Requirement 1.8)
     LaunchedEffect(uiState.addError) {
         if (uiState.addError) {
-            snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+            snackbarHostState.showSnackbar(addErrorMsg)
             onDismissError()
         }
     }
@@ -159,15 +164,17 @@ private fun FavoritesScreenContent(
     // Show delete error snackbar when deleteError flag is true (Requirement 4.6)
     LaunchedEffect(uiState.deleteError) {
         if (uiState.deleteError) {
-            snackbarHostState.showSnackbar("Could not delete favorite. Please try again.")
+            snackbarHostState.showSnackbar(deleteErrorMsg)
             onDismissDeleteError()
         }
     }
 
     // Show success message snackbar when successMessage is not null (Requirement 7.5)
     LaunchedEffect(uiState.successMessage) {
-        uiState.successMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
+        uiState.successMessage?.let { info ->
+            snackbarHostState.showSnackbar(
+                addedToastTemplate.format(info.suratDisplayName, info.ayat)
+            )
             onDismissSuccessMessage()
         }
     }
@@ -175,12 +182,12 @@ private fun FavoritesScreenContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Favorites") },
+                title = { Text(stringResource(R.string.favorites_title)) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Star,
-                            contentDescription = "Close favorites"
+                            contentDescription = stringResource(R.string.favorites_close_desc)
                         )
                     }
                 }
@@ -274,7 +281,7 @@ private fun FavoriteListRow(
         leadingContent = {
             Icon(
                 imageVector = Icons.Outlined.Star,
-                contentDescription = "Favorite: $suratDisplayName ${entry.ayat}",
+                contentDescription = stringResource(R.string.favorite_desc, suratDisplayName, entry.ayat),
                 tint = MaterialTheme.colorScheme.primary
             )
         },
@@ -283,7 +290,7 @@ private fun FavoriteListRow(
                 IconButton(onClick = { overflowExpanded = true }) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More options for ${entry.name}"
+                        contentDescription = stringResource(R.string.favorite_more_options_desc, entry.name)
                     )
                 }
                 DropdownMenu(
@@ -291,14 +298,14 @@ private fun FavoriteListRow(
                     onDismissRequest = { overflowExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Rename") },
+                        text = { Text(stringResource(R.string.bookmark_action_rename)) },
                         onClick = {
                             overflowExpanded = false
                             onRename()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete") },
+                        text = { Text(stringResource(R.string.bookmark_action_delete)) },
                         onClick = {
                             overflowExpanded = false
                             onDelete()
@@ -368,7 +375,7 @@ private fun FavoriteRenameSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Rename favorite",
+                text = stringResource(R.string.favorite_rename_dialog_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(bottom = 4.dp)
             )
@@ -383,7 +390,7 @@ private fun FavoriteRenameSheet(
                         onDismiss()
                     }
                 },
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.bookmark_name_label)) },
                 singleLine = true,
                 isError = isNameTooLong,
                 supportingText = {
@@ -394,7 +401,7 @@ private fun FavoriteRenameSheet(
                         // Inline error message when name exceeds 50 chars (Requirement 5.6)
                         if (isNameTooLong) {
                             Text(
-                                text = "Name must be 50 characters or fewer",
+                                text = stringResource(R.string.bookmark_name_too_long, MAX_FAVORITE_NAME_LENGTH),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -403,7 +410,7 @@ private fun FavoriteRenameSheet(
                         }
                         // 0–50 character counter
                         Text(
-                            text = "$charCount / $MAX_FAVORITE_NAME_LENGTH",
+                            text = stringResource(R.string.bookmark_name_char_count, charCount, MAX_FAVORITE_NAME_LENGTH),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isNameTooLong)
                                 MaterialTheme.colorScheme.error
@@ -425,14 +432,14 @@ private fun FavoriteRenameSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = { dismiss() }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.bookmark_action_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 TextButton(
                     onClick = { save() },
                     enabled = !isNameTooLong
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.bookmark_action_save))
                 }
             }
         }
@@ -463,7 +470,7 @@ private fun FavoritesEmptyState(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "No favorites yet. Tap the star icon to save your favorite pages.",
+            text = stringResource(R.string.favorites_empty_state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

@@ -35,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 
 /**
  * A [ModalBottomSheet] providing a unified "Go to" navigation with synced Page / Surat / Ayat
@@ -67,6 +69,13 @@ fun GoToAyatSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
     val focusManager = LocalFocusManager.current
+
+    // ── Localized strings resolved up-front for use inside non-@Composable
+    // lambdas (onValueChange, KeyboardActions, onClick) ───────────────────
+    val unknownSuratLabel = stringResource(R.string.goto_unknown_surat)
+    val ayatExceedsMaxTemplate = stringResource(R.string.goto_error_ayat_exceeds_max)
+    val pageNotResolvedTemplate = stringResource(R.string.goto_error_page_not_resolved)
+    val invalidInputMsg = stringResource(R.string.goto_error_invalid_input)
 
     var pageInput  by rememberSaveable { mutableStateOf("") }
     var suratInput by rememberSaveable { mutableStateOf("") }
@@ -109,7 +118,7 @@ fun GoToAyatSheet(
         ) {
             // ── Title ─────────────────────────────────────────────────────
             Text(
-                text  = "Go to",
+                text  = stringResource(R.string.goto_title),
                 style = MaterialTheme.typography.titleLarge,
             )
 
@@ -128,12 +137,12 @@ fun GoToAyatSheet(
                         if (result != null) {
                             suratInput = result.first.toString()
                             ayatInput = result.second.toString()
-                            suratDisplayText = "${result.first}: ${surahNames[result.first] ?: "Unknown"}"
+                            suratDisplayText = "${result.first}: ${surahNames[result.first] ?: unknownSuratLabel}"
                         }
                     }
                 },
-                label             = { Text("Page") },
-                placeholder       = { Text("1–604") },
+                label             = { Text(stringResource(R.string.goto_page_label)) },
+                placeholder       = { Text(stringResource(R.string.goto_page_placeholder)) },
                 isError           = errorMsg != null && editSource == "page",
                 keyboardOptions   = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -164,8 +173,8 @@ fun GoToAyatSheet(
                                 suratInput = number.toString()
                             }
                         },
-                        label             = { Text("Surat") },
-                        placeholder       = { Text("Name or number") },
+                        label             = { Text(stringResource(R.string.goto_surat_label)) },
+                        placeholder       = { Text(stringResource(R.string.goto_surat_placeholder)) },
                         isError           = errorMsg != null && editSource == "ayat",
                         keyboardOptions   = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
@@ -229,8 +238,8 @@ fun GoToAyatSheet(
                             }
                         }
                     },
-                    label             = { Text("Ayat") },
-                    placeholder       = { Text("≥ 1") },
+                    label             = { Text(stringResource(R.string.goto_ayat_label)) },
+                    placeholder       = { Text(stringResource(R.string.goto_ayat_placeholder)) },
                     isError           = errorMsg != null && editSource == "ayat",
                     keyboardOptions   = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -243,13 +252,13 @@ fun GoToAyatSheet(
                         if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
                             val max = maxAyatForSurat(surat)
                             if (ayat > max) {
-                                errorMsg = "Surat $surat only has $max ayat."
+                                errorMsg = ayatExceedsMaxTemplate.format(surat, max)
                             } else {
                                 val page = pageInput.toIntOrNull()
                                 if (page != null && page in 1..604) {
                                     onGoToPage(page)
                                 } else {
-                                    errorMsg = "Could not resolve page for surat $surat ayat $ayat."
+                                    errorMsg = pageNotResolvedTemplate.format(surat, ayat)
                                 }
                             }
                         } else {
@@ -257,7 +266,7 @@ fun GoToAyatSheet(
                             if (page != null && page in 1..604) {
                                 onGoToPage(page)
                             } else {
-                                errorMsg = "Enter valid page (1–604), or surat (1–114) and ayat."
+                                errorMsg = invalidInputMsg
                             }
                         }
                     }),
@@ -282,7 +291,7 @@ fun GoToAyatSheet(
                 verticalAlignment     = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onDismissRequest) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.bookmark_action_cancel))
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -295,7 +304,7 @@ fun GoToAyatSheet(
                     if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
                         val max = maxAyatForSurat(surat)
                         if (ayat > max) {
-                            errorMsg = "Surat $surat only has $max ayat."
+                            errorMsg = ayatExceedsMaxTemplate.format(surat, max)
                             return@Button
                         }
                     }
@@ -303,10 +312,10 @@ fun GoToAyatSheet(
                     if (page != null && page in 1..604) {
                         onGoToPage(page)
                     } else {
-                        errorMsg = "Enter valid page (1–604), or surat (1–114) and ayat."
+                        errorMsg = invalidInputMsg
                     }
                 }) {
-                    Text("Go")
+                    Text(stringResource(R.string.goto_action_go))
                 }
             }
         }

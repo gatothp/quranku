@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import com.quranku.app.R
 import com.quranku.app.domain.model.AyatBbox
 import com.quranku.app.domain.model.AudioPlaybackState
 import com.quranku.app.domain.model.BoundaryHint
@@ -197,6 +199,19 @@ fun ReaderScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
+
+    // ── Localized strings resolved up-front so they can be used inside
+    // LaunchedEffect coroutines and click-handler lambdas, which are not
+    // @Composable contexts and cannot call stringResource() themselves.
+    val lastPageMsg = stringResource(R.string.reader_last_page)
+    val firstPageMsg = stringResource(R.string.reader_first_page)
+    val loadErrorTemplate = stringResource(R.string.reader_load_error)
+    val retryLabel = stringResource(R.string.action_retry)
+    val favoriteSaveErrorMsg = stringResource(R.string.favorite_save_error)
+    val favoriteAddedMsg = stringResource(R.string.favorite_added)
+    val favoriteRemovedMsg = stringResource(R.string.favorite_removed)
+    val shareChooserTitle = stringResource(R.string.share_chooser_title)
+    val chatgptPromptTemplate = stringResource(R.string.chatgpt_tafsir_prompt)
     
     // Use the theme's onSurface colour so icons are always legible in both light and dark modes
     val iconTintColor = MaterialTheme.colorScheme.onSurface
@@ -307,8 +322,8 @@ fun ReaderScreen(
     LaunchedEffect(uiState.boundaryHit) {
         val hint = uiState.boundaryHit ?: return@LaunchedEffect
         val message = when (hint) {
-            BoundaryHint.LAST_PAGE  -> "You're on the last page."
-            BoundaryHint.FIRST_PAGE -> "You're on the first page."
+            BoundaryHint.LAST_PAGE  -> lastPageMsg
+            BoundaryHint.FIRST_PAGE -> firstPageMsg
         }
         scope.launch {
             snackbarHostState.showSnackbar(
@@ -324,8 +339,8 @@ fun ReaderScreen(
         val error = uiState.loadError ?: return@LaunchedEffect
         scope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = "Couldn't load page ${error.page}",
-                actionLabel = "Retry",
+                message = loadErrorTemplate.format(error.page),
+                actionLabel = retryLabel,
                 duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -339,7 +354,7 @@ fun ReaderScreen(
     LaunchedEffect(favoritesAddError) {
         if (favoritesAddError) {
             scope.launch {
-                snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                snackbarHostState.showSnackbar(favoriteSaveErrorMsg)
                 onClearFavoritesError()
             }
         }
@@ -394,9 +409,9 @@ fun ReaderScreen(
             else -> emptyList()
         }
     }
-    val titleText    = suratInfo?.let { surahNames[it.number] ?: it.transliteratedName } ?: "Quran"
+    val titleText    = suratInfo?.let { surahNames[it.number] ?: it.transliteratedName } ?: stringResource(R.string.reader_default_title)
     val juzNumber    = juzInfo?.number ?: 0
-    val subtitleText = "Page $page, Juz' $juzNumber"
+    val subtitleText = stringResource(R.string.reader_subtitle_page_juz, page, juzNumber)
 
     // ── Page background and color-inversion filter ────────────────────────────
     val pageBackground = DarkReadingMode.pageBackgroundFor(uiState.darkMode)
@@ -443,7 +458,10 @@ fun ReaderScreen(
                                 Icons.Outlined.StopCircle
                             else
                                 Icons.Outlined.PlayCircle,
-                            contentDescription = if (isRangePlaying) "Stop recitation" else "Play recitation",
+                            contentDescription = if (isRangePlaying)
+                                stringResource(R.string.reader_stop_recitation)
+                            else
+                                stringResource(R.string.reader_play_recitation),
                             tint = if (isRangePlaying)
                                 MaterialTheme.colorScheme.error
                             else
@@ -456,14 +474,14 @@ fun ReaderScreen(
                         when {
                             isPageBookmarked && bookmarkFilledBitmap != null -> Image(
                                 bitmap = bookmarkFilledBitmap,
-                                contentDescription = "Bookmark set",
+                                contentDescription = stringResource(R.string.bookmark_set_desc),
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = iconColorFilter
                             )
                             !isPageBookmarked && bookmarkHollowBitmap != null -> Image(
                                 bitmap = bookmarkHollowBitmap,
-                                contentDescription = "Set bookmark",
+                                contentDescription = stringResource(R.string.bookmark_set_action_desc),
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = iconColorFilter
@@ -473,7 +491,10 @@ fun ReaderScreen(
                                     Icons.Filled.Bookmark
                                 else
                                     Icons.Outlined.BookmarkBorder,
-                                contentDescription = if (isPageBookmarked) "Bookmark set" else "Set bookmark",
+                                contentDescription = if (isPageBookmarked)
+                                    stringResource(R.string.bookmark_set_desc)
+                                else
+                                    stringResource(R.string.bookmark_set_action_desc),
                                 tint = iconTintColor
                             )
                         }
@@ -483,7 +504,7 @@ fun ReaderScreen(
                     IconButton(onClick = onTranslationClick) {
                         Icon(
                             imageVector = Icons.Outlined.Language,
-                            contentDescription = "View translation"
+                            contentDescription = stringResource(R.string.reader_view_translation_desc)
                         )
                     }
 
@@ -492,14 +513,14 @@ fun ReaderScreen(
                         when {
                             rotateBitmap != null -> Image(
                                 bitmap = rotateBitmap,
-                                contentDescription = "Rotate screen",
+                                contentDescription = stringResource(R.string.reader_rotate_screen_desc),
                                 modifier = Modifier.size(24.dp),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = iconColorFilter
                             )
                             else -> Icon(
                                 imageVector = Icons.Outlined.Language,
-                                contentDescription = "Rotate screen",
+                                contentDescription = stringResource(R.string.reader_rotate_screen_desc),
                                 tint = iconTintColor
                             )
                         }
@@ -606,7 +627,11 @@ fun ReaderScreen(
                 when {
                     // ── Page image loaded ─────────────────────────────────────────
                     loadedBitmap != null -> {
-                        val pageDesc = buildPageContentDescription(page, suratInfo)
+                        val pageDesc = if (suratInfo != null) {
+                            stringResource(R.string.reader_page_surat_desc, page, suratInfo.transliteratedName)
+                        } else {
+                            stringResource(R.string.reader_page_desc, page)
+                        }
 
                         if (isLandscape) {
                             // Landscape: full screen width, vertically scrollable (Requirement 10.2)
@@ -762,18 +787,20 @@ fun ReaderScreen(
 
                     // ── Loading in progress ───────────────────────────────────────
                     isLoading -> {
+                        val loadingDesc = stringResource(R.string.reader_loading_page_desc, page)
                         CircularProgressIndicator(
                             modifier = Modifier.semantics {
-                                contentDescription = "Loading page $page"
+                                contentDescription = loadingDesc
                             }
                         )
                     }
 
                     // ── No bitmap and not loading (initial state before first load) ─
                     else -> {
+                        val loadingDesc = stringResource(R.string.reader_loading_page_desc, page)
                         CircularProgressIndicator(
                             modifier = Modifier.semantics {
-                                contentDescription = "Loading page $page"
+                                contentDescription = loadingDesc
                             }
                         )
                     }
@@ -790,9 +817,9 @@ fun ReaderScreen(
                             scope.launch {
                                 when (result) {
                                     FavoriteActionResult.Added ->
-                                        snackbarHostState.showSnackbar("Ayat added to favorites.")
+                                        snackbarHostState.showSnackbar(favoriteAddedMsg)
                                     FavoriteActionResult.Error ->
-                                        snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                                        snackbarHostState.showSnackbar(favoriteSaveErrorMsg)
                                     else -> Unit
                                 }
                             }
@@ -824,11 +851,11 @@ fun ReaderScreen(
                             scope.launch {
                                 when (result) {
                                     FavoriteActionResult.Added ->
-                                        snackbarHostState.showSnackbar("Ayat added to favorites.")
+                                        snackbarHostState.showSnackbar(favoriteAddedMsg)
                                     FavoriteActionResult.Removed ->
-                                        snackbarHostState.showSnackbar("Ayat removed from favorites.")
+                                        snackbarHostState.showSnackbar(favoriteRemovedMsg)
                                     FavoriteActionResult.Error ->
-                                        snackbarHostState.showSnackbar("Could not save favorite. Please try again.")
+                                        snackbarHostState.showSnackbar(favoriteSaveErrorMsg)
                                 }
                             }
                         }
@@ -836,7 +863,7 @@ fun ReaderScreen(
                     onAskChatGpt = {
                         val suratName = currentMenuState.suratDisplayName
                         val ayat = currentMenuState.ayatRef.ayat
-                        val prompt = "berdasarkan buku tafsir, asbabun nuzul, hadits dan kisah nabi, sahabat dan orang sholeh, jelaskan tafsir dari surat $suratName ayat $ayat"
+                        val prompt = chatgptPromptTemplate.format(suratName, ayat)
                         // Try to open ChatGPT directly; fall back to system chooser
                         val chatGptIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -853,7 +880,7 @@ fun ReaderScreen(
                                         type = "text/plain"
                                         putExtra(Intent.EXTRA_TEXT, prompt)
                                     },
-                                    "Send to…"
+                                    shareChooserTitle
                                 )
                             )
                         }
@@ -888,7 +915,7 @@ private fun AddFavoriteLabelDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Add to favorites",
+                text = stringResource(R.string.add_favorite_dialog_title),
                 style = MaterialTheme.typography.titleMedium,
             )
         },
@@ -902,14 +929,14 @@ private fun AddFavoriteLabelDialog(
                 OutlinedTextField(
                     value = labelText,
                     onValueChange = { if (it.length <= 51) labelText = it },
-                    label = { Text("Label (optional)") },
+                    label = { Text(stringResource(R.string.add_favorite_label_hint)) },
                     placeholder = { Text("$suratDisplayName $ayat") },
                     singleLine = true,
                     isError = isNameTooLong,
                     supportingText = {
                         if (isNameTooLong) {
                             Text(
-                                "Max 50 characters",
+                                stringResource(R.string.add_favorite_name_too_long),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -923,28 +950,15 @@ private fun AddFavoriteLabelDialog(
             androidx.compose.material3.TextButton(
                 onClick = { onConfirm(labelText.trim().ifEmpty { null }) },
                 enabled = !isNameTooLong,
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
-
-/**
- * Builds an accessibility content description for the page image.
- *
- * Design spec: "The page image carries a description identifying the current page and surat
- * (e.g., 'Quran page 3, Surat Al-Baqarah') rather than being silent."
- */
-private fun buildPageContentDescription(page: Int, suratInfo: SuratInfo?): String =
-    if (suratInfo != null) {
-        "Quran page $page, Surat ${suratInfo.transliteratedName}"
-    } else {
-        "Quran page $page"
-    }
 
 // ── Inline page translation ───────────────────────────────────────────────────
 
@@ -976,10 +990,11 @@ private fun InlinePageTranslation(
                 contentAlignment = Alignment.Center,
                 modifier = modifier.fillMaxSize(),
             ) {
+                val loadingTranslationsDesc = stringResource(R.string.translation_loading_desc)
                 CircularProgressIndicator(
                     modifier = Modifier
                         .size(48.dp)
-                        .semantics { contentDescription = "Loading page translations" },
+                        .semantics { contentDescription = loadingTranslationsDesc },
                 )
             }
         }
@@ -987,17 +1002,20 @@ private fun InlinePageTranslation(
         is PageTranslationUiState.Success -> {
             val items = (uiState as PageTranslationUiState.Success).items
             val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+            val translationUnavailableMsg = stringResource(R.string.translation_unavailable)
+            val pageCopiedToastTemplate = stringResource(R.string.translation_page_copied_toast)
+            val copyAllDesc = stringResource(R.string.translation_copy_all_desc)
 
             val onCopyAll: () -> Unit = {
                 val text = items.joinToString("\n\n") { item ->
                     val header = "${item.arabicSuratName} ${item.ayat}"
                     val arabic = item.arabicText?.let { "\n$it" } ?: ""
                     val translation = item.translationText
-                        ?: "Translation unavailable for this ayat."
+                        ?: translationUnavailableMsg
                     "$header$arabic\n$translation"
                 }
                 clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(text))
-                toastState.show("Halaman $page dikopi")
+                toastState.show(pageCopiedToastTemplate.format(page))
             }
 
             Box(modifier = modifier.fillMaxSize()) {
@@ -1032,7 +1050,7 @@ private fun InlinePageTranslation(
                                     IconButton(
                                         onClick = onCopyAll,
                                         modifier = Modifier.semantics {
-                                            contentDescription = "Copy all translations"
+                                            contentDescription = copyAllDesc
                                         },
                                     ) {
                                         Icon(
@@ -1069,7 +1087,7 @@ private fun InlinePageTranslation(
                                 )
                             } else {
                                 Text(
-                                    text = "Translation unavailable for this ayat.",
+                                    text = translationUnavailableMsg,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = translationFontSize.sp
                                     ),
@@ -1093,7 +1111,7 @@ private fun InlinePageTranslation(
                 modifier = modifier.fillMaxSize(),
             ) {
                 Text(
-                    text = "No ayats found for this page.",
+                    text = stringResource(R.string.translation_no_ayats),
                     style = MaterialTheme.typography.bodyMedium,
                     color = secondaryColor,
                     textAlign = TextAlign.Center,

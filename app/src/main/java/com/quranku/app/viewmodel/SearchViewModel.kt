@@ -52,7 +52,7 @@ data class SearchUiState(
     val query: String = "",
     /** True while the corpus is loading or the search is running. */
     val isLoading: Boolean = false,
-    /** Non-null when the query was rejected (empty/whitespace); holds the user-facing message. */
+    /** Non-null when the query was rejected (empty/whitespace); holds a marker for the error type. */
     val queryError: String? = null,
     /**
      * The list of matching ayats (at most 50), ordered by surat then ayat.
@@ -65,14 +65,13 @@ data class SearchUiState(
     val noResults: Boolean = false
 ) {
     companion object {
-        /** Message shown when the user submits an empty or whitespace-only query. */
-        const val MSG_ENTER_TEXT = "Enter some text to search."
+        /** Marker key for empty query error - UI should load string from resources */
+        const val MSG_ENTER_TEXT = "MSG_ENTER_TEXT"
 
-        /** Footer message shown when results are capped at 50. */
-        const val MSG_TRUNCATED =
-            "Showing first 50 of many matches — refine your search."
+        @Deprecated("Use stringResource in UI", ReplaceWith("stringResource(R.string.search_msg_truncated)"))
+        const val MSG_TRUNCATED = "Showing first 50 of many matches — refine your search."
 
-        /** Message shown when a valid query returned no matches. */
+        @Deprecated("Use stringResource in UI", ReplaceWith("stringResource(R.string.search_msg_no_results, query)"))
         fun msgNoResults(query: String) = "No ayat matched \u201c$query\u201d. Try different words."
     }
 }

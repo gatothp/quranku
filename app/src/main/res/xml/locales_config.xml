@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Declares the locales this app supports so Android 13+ can list them in the
+    system "App languages" settings screen (Settings > Apps > Quranku > Language).
+    Referenced from AndroidManifest.xml via android:localeConfig.
+    
+    Note: Both "id" and "in" are included for Indonesian because:
+    - "id" is the current ISO 639-1 code
+    - "in" is the obsolete code but still used by some devices
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="id" />
+    <locale android:name="in" />
+</locale-config>

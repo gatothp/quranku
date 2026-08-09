@@ -86,7 +86,9 @@ class FavoritesViewModel(
                 is FavoriteAddResult.Added -> {
                     _uiState.update { it.copy(addError = false) }
                     val name = indexRepository.arabicSuratName(surat).getOrElse { "Surat $surat" }
-                    _uiState.update { it.copy(successMessage = "$name $ayat added to favorites") }
+                    _uiState.update {
+                        it.copy(successMessage = FavoriteAddedInfo(suratDisplayName = name, ayat = ayat))
+                    }
                 }
                 is FavoriteAddResult.InvalidAyat, is FavoriteAddResult.DatabaseError -> {
                     _uiState.update { it.copy(addError = true) }

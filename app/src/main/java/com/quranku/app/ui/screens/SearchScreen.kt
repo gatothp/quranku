@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quranku.app.R
 import com.quranku.app.viewmodel.SearchResultItem
 import com.quranku.app.viewmodel.SearchUiState
 import com.quranku.app.viewmodel.SearchViewModel
@@ -153,6 +156,7 @@ private fun SearchField(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
 
     // Auto-focus the search field when this composable first enters composition
@@ -170,12 +174,12 @@ private fun SearchField(
                     onSearch = { onSearch() },
                     expanded = false,
                     onExpandedChange = {},
-                    placeholder = { Text("Search translation…") },
+                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
                     leadingIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Navigate up",
+                                contentDescription = stringResource(R.string.search_navigate_up_desc),
                             )
                         }
                     },
@@ -183,7 +187,7 @@ private fun SearchField(
                         IconButton(
                             onClick = onSearch,
                             modifier = Modifier.semantics {
-                                contentDescription = "Submit search"
+                                contentDescription = context.getString(R.string.search_submit_desc)
                             },
                         ) {
                             Icon(
@@ -204,8 +208,13 @@ private fun SearchField(
 
         // Inline error message for empty/whitespace query (Requirement 6.7)
         if (queryError != null) {
+            val errorText = if (queryError == SearchUiState.MSG_ENTER_TEXT) {
+                context.getString(R.string.search_msg_enter_text)
+            } else {
+                queryError
+            }
             Text(
-                text = queryError,
+                text = errorText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -227,7 +236,7 @@ private fun SearchIdleState(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
     ) {
         Text(
-            text = "Search the Indonesian translation of any ayat.",
+            text = stringResource(R.string.search_idle_state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 32.dp),
@@ -244,12 +253,19 @@ private fun SearchErrorState(
     message: String,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val errorText = if (message == SearchUiState.MSG_ENTER_TEXT) {
+        context.getString(R.string.search_msg_enter_text)
+    } else {
+        message
+    }
+    
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.fillMaxSize(),
     ) {
         Text(
-            text = message,
+            text = errorText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 32.dp),
@@ -288,7 +304,7 @@ private fun SearchNoResultsState(
         modifier = modifier.fillMaxSize(),
     ) {
         Text(
-            text = SearchUiState.msgNoResults(query),
+            text = stringResource(R.string.search_msg_no_results, query),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 32.dp),
@@ -376,7 +392,7 @@ private fun SearchResultRow(
         },
         trailingContent = {
             Text(
-                text = "Page ${match.page}",
+                text = stringResource(R.string.search_page_label, match.page),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -464,7 +480,7 @@ private fun TruncationFooter(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = SearchUiState.MSG_TRUNCATED,
+            text = stringResource(R.string.search_msg_truncated),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

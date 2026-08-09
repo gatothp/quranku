@@ -16,7 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.quranku.app.R
 import com.quranku.app.ui.screens.AboutScreen
 import com.quranku.app.ui.screens.AudioRangeSheet
 import com.quranku.app.ui.screens.PageAyatRange
@@ -27,6 +29,7 @@ import com.quranku.app.ui.screens.BookmarksListScreen
 import com.quranku.app.ui.screens.EditionSelectorSheet
 import com.quranku.app.ui.screens.FavoritesScreen
 import com.quranku.app.ui.screens.GoToAyatSheet
+import com.quranku.app.ui.screens.HelpScreen
 import com.quranku.app.ui.screens.HomeScreen
 import com.quranku.app.ui.screens.LastReadScreen
 import com.quranku.app.ui.screens.ReaderScreen
@@ -36,6 +39,7 @@ import com.quranku.app.ui.screens.SingleAyatTranslationSheet
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.RangePlaybackConfig
+import com.quranku.app.util.LocaleManager
 import com.quranku.app.viewmodel.AudioViewModel
 import com.quranku.app.viewmodel.BookmarkViewModel
 import com.quranku.app.viewmodel.FavoritesViewModel
@@ -72,6 +76,7 @@ private enum class Screen {
     SEARCH,
     LAST_READ,
     ABOUT,
+    HELP,
 }
 
 /**
@@ -145,6 +150,9 @@ fun QurankulApp() {
     val translationFontSize by app.settingsRepository.translationFontSize.collectAsState(initial = 14f)
     val reciterKey by app.settingsRepository.reciterKey.collectAsState(initial = "Alafasy_128kbps")
     val targetPagesPerDay by app.settingsRepository.targetPagesPerDay.collectAsState(initial = 10)
+    // App display language: read once — AppCompatDelegate.setApplicationLocales() recreates
+    // the Activity when changed, so this always reflects the current choice on recomposition.
+    val appLanguage = remember { LocaleManager.current() }
     val audioPlaybackState by audioVm.playbackState.collectAsState()
     val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()
     val syncState          by syncVm.syncState.collectAsState()
@@ -378,7 +386,7 @@ fun QurankulApp() {
                 onFavoritesClick    = { currentScreen = Screen.FAVORITES },
                 onSyncClick         = {},
                 onSettingsClick     = { showSettingsSheet = true },
-                onHelpClick         = {},
+                onHelpClick         = { currentScreen = Screen.HELP },
                 onAboutClick        = { currentScreen = Screen.ABOUT },
                 pageInfoProvider    = { page ->
                     if (!indexLoaded) {
@@ -577,6 +585,14 @@ fun QurankulApp() {
                 modifier  = Modifier.fillMaxSize(),
             )
         }
+
+        Screen.HELP -> {
+            BackHandler { currentScreen = Screen.HOME }
+            HelpScreen(
+                onDismiss = { currentScreen = Screen.HOME },
+                modifier  = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     // ── Overlay sheets ────────────────────────────────────────────────────────
@@ -641,12 +657,18 @@ fun QurankulApp() {
     // Settings sheet
     if (showSettingsSheet) {
         SettingsSheet(
+            appLanguage = appLanguage,
             translationLanguage = translationLanguage,
             darkModeEnabled = darkModeEnabled,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
             reciterKey = reciterKey,
             targetPagesPerDay = targetPagesPerDay,
+            onAppLanguageChanged = { language ->
+                LocaleManager.apply(language)
+                // Force Activity recreation to apply new locale
+                activity?.recreate()
+            },
             onTranslationLanguageChanged = { lang ->
                 scope.launch { app.settingsRepository.setTranslationLanguage(lang) }
             },

@@ -60,11 +60,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
+import com.quranku.app.R
 import com.quranku.app.domain.model.SyncState
 import com.quranku.app.domain.model.SyncStatus
 import com.quranku.app.viewmodel.ProgressLevel
@@ -240,7 +242,7 @@ private fun HomeHeader(
         if (displayBitmap != null) {
             Image(
                 bitmap = displayBitmap,
-                contentDescription = "Quranku Logo",
+                contentDescription = stringResource(R.string.home_logo_desc),
                 modifier = Modifier
                     .height(56.dp)
                     .width(180.dp),
@@ -248,7 +250,7 @@ private fun HomeHeader(
             )
         } else {
             Text(
-                text = "Quranku",
+                text = stringResource(R.string.home_app_name),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
@@ -263,11 +265,11 @@ private fun HomeHeader(
             // Sync status indicator
             if (syncState.isSignedIn) {
                 val (icon, tint, desc) = when (syncState.status) {
-                    SyncStatus.SYNCED       -> Triple(Icons.Default.CheckCircle, Color(0xFF4CAF50), "Synced")
-                    SyncStatus.SYNCING      -> Triple(Icons.Default.Sync, MaterialTheme.colorScheme.primary, "Syncing…")
-                    SyncStatus.OFFLINE      -> Triple(Icons.Default.CloudOff, Color(0xFFFF9800), "Offline")
-                    SyncStatus.ERROR        -> Triple(Icons.Default.SyncProblem, MaterialTheme.colorScheme.error, "Sync error")
-                    SyncStatus.NOT_SIGNED_IN -> Triple(Icons.Default.AccountCircle, textColor, "Not signed in")
+                    SyncStatus.SYNCED       -> Triple(Icons.Default.CheckCircle, Color(0xFF4CAF50), stringResource(R.string.home_sync_status_synced))
+                    SyncStatus.SYNCING      -> Triple(Icons.Default.Sync, MaterialTheme.colorScheme.primary, stringResource(R.string.home_sync_status_syncing))
+                    SyncStatus.OFFLINE      -> Triple(Icons.Default.CloudOff, Color(0xFFFF9800), stringResource(R.string.home_sync_status_offline))
+                    SyncStatus.ERROR        -> Triple(Icons.Default.SyncProblem, MaterialTheme.colorScheme.error, stringResource(R.string.home_sync_status_error))
+                    SyncStatus.NOT_SIGNED_IN -> Triple(Icons.Default.AccountCircle, textColor, stringResource(R.string.home_sync_status_not_signed_in))
                 }
                 if (syncState.status == SyncStatus.SYNCING) {
                     CircularProgressIndicator(
@@ -291,7 +293,10 @@ private fun HomeHeader(
             }) {
                 Icon(
                     imageVector = Icons.Default.AccountCircle,
-                    contentDescription = if (syncState.isSignedIn) "Signed in as ${syncState.user?.displayName}" else "Sign in",
+                    contentDescription = if (syncState.isSignedIn) 
+                        stringResource(R.string.home_signed_in_as, syncState.user?.displayName ?: "") 
+                    else 
+                        stringResource(R.string.home_sign_in),
                     tint = if (syncState.isSignedIn) MaterialTheme.colorScheme.primary else textColor,
                     modifier = Modifier.size(28.dp),
                 )
@@ -326,9 +331,9 @@ private fun HeroReadingCard(
     val displayText = if (pageInfo != null) {
         "${pageInfo.surahName} ${pageInfo.ayahRange}"
     } else {
-        "Page $lastPage"
+        stringResource(R.string.home_page_fallback, lastPage)
     }
-    val pageDisplay = "Halaman ${pageInfo?.pageNumber ?: lastPage}"
+    val pageDisplay = stringResource(R.string.home_page_fallback, pageInfo?.pageNumber ?: lastPage)
 
     Row(
         modifier = modifier
@@ -343,7 +348,7 @@ private fun HeroReadingCard(
     ) {
         Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Lanjut baca",
+                    text = stringResource(R.string.home_continue_reading),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.75f),
                     letterSpacing = 0.5.sp,
@@ -385,14 +390,14 @@ private fun HeroReadingCard(
                 if (playIcon != null) {
                     Image(
                         bitmap = playIcon!!,
-                        contentDescription = "Play",
+                        contentDescription = stringResource(R.string.home_play_desc),
                         modifier = Modifier.size(28.dp),
                         contentScale = ContentScale.Fit,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
+                        contentDescription = stringResource(R.string.home_play_desc),
                         tint = HeroGoldAccent,
                         modifier = Modifier.size(28.dp),
                     )
@@ -434,15 +439,15 @@ private fun NavGridCard(
     )
 
     val items = listOf(
-        NavItem(Icons.Default.History,                       "Last Read",  IconGreen,  IconBg,                           onLastReadClick),
-        NavItem(Icons.AutoMirrored.Filled.ArrowForward,      "Go To",      IconGreen,  IconBg,                           onGoToClick),
-        NavItem(Icons.Default.Search,                        "Search",     IconGreen,  IconBg,                           onSearchClick),
-        NavItem(Icons.Default.Bookmark,                      "Bookmarks",  IconGreen,  IconBg,                           onBookmarksClick),
-        NavItem(Icons.Default.Favorite,                      "Favorites",  GoldAccent, Color(0xFFFFF8E1),                onFavoritesClick),
-        NavItem(Icons.Default.FormatListNumbered,            "Juz",        IconGreen,  IconBg,                           onJuzClick),
-        NavItem(Icons.Default.Settings,                      "Settings",   IconGreen,  IconBg,                           onSettingsClick),
-        NavItem(Icons.AutoMirrored.Filled.Help,              "Help",       IconGreen,  IconBg,                           onHelpClick),
-        NavItem(Icons.Default.Info,                          "About",      IconGreen,  IconBg,                           onAboutClick),
+        NavItem(Icons.Default.History,                       stringResource(R.string.home_nav_last_read),  IconGreen,  IconBg,                           onLastReadClick),
+        NavItem(Icons.AutoMirrored.Filled.ArrowForward,      stringResource(R.string.home_nav_go_to),      IconGreen,  IconBg,                           onGoToClick),
+        NavItem(Icons.Default.Search,                        stringResource(R.string.home_nav_search),     IconGreen,  IconBg,                           onSearchClick),
+        NavItem(Icons.Default.Bookmark,                      stringResource(R.string.home_nav_bookmarks),  IconGreen,  IconBg,                           onBookmarksClick),
+        NavItem(Icons.Default.Favorite,                      stringResource(R.string.home_nav_favorites),  GoldAccent, Color(0xFFFFF8E1),                onFavoritesClick),
+        NavItem(Icons.Default.FormatListNumbered,            stringResource(R.string.home_nav_juz),        IconGreen,  IconBg,                           onJuzClick),
+        NavItem(Icons.Default.Settings,                      stringResource(R.string.home_nav_settings),   IconGreen,  IconBg,                           onSettingsClick),
+        NavItem(Icons.AutoMirrored.Filled.Help,              stringResource(R.string.home_nav_help),       IconGreen,  IconBg,                           onHelpClick),
+        NavItem(Icons.Default.Info,                          stringResource(R.string.home_nav_about),      IconGreen,  IconBg,                           onAboutClick),
     )
 
     Card(
@@ -577,7 +582,7 @@ private fun ProgressTilawahSection(
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "Tilawahku",
+                text = stringResource(R.string.home_tilawah_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = titleColor,
@@ -590,7 +595,7 @@ private fun ProgressTilawahSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             StatProgressCard(
-                label      = "Hari ini",
+                label      = stringResource(R.string.home_stats_today),
                 value      = statsState.daily,
                 progress   = statsState.dailyPct,
                 barColor   = barColor(statsState.dailyPct),
@@ -599,7 +604,7 @@ private fun ProgressTilawahSection(
                 modifier   = Modifier.weight(1f),
             )
             StatProgressCard(
-                label      = "Pekan ini",
+                label      = stringResource(R.string.home_stats_week),
                 value      = statsState.weekly,
                 progress   = statsState.weeklyPct,
                 barColor   = barColor(statsState.weeklyPct),
@@ -608,7 +613,7 @@ private fun ProgressTilawahSection(
                 modifier   = Modifier.weight(1f),
             )
             StatProgressCard(
-                label      = "Bulan ini",
+                label      = stringResource(R.string.home_stats_month),
                 value      = statsState.monthly,
                 progress   = statsState.monthlyPct,
                 barColor   = barColor(statsState.monthlyPct),
@@ -669,7 +674,7 @@ private fun StatProgressCard(
 
             // "halaman" subtitle
             Text(
-                text = "halaman",
+                text = stringResource(R.string.home_stats_pages_unit),
                 style = MaterialTheme.typography.labelSmall,
                 color = subTextColor,
                 textAlign = TextAlign.Center,

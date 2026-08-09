@@ -29,9 +29,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 
 /**
  * About screen — displays app version, description, and attribution credits.
@@ -72,7 +74,7 @@ fun AboutScreen(
             logo?.let { bmp ->
                 Image(
                     bitmap = bmp,
-                    contentDescription = "Quranku logo",
+                    contentDescription = stringResource(R.string.about_logo_desc),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth(0.55f)
@@ -82,7 +84,7 @@ fun AboutScreen(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text  = "Versi 1.0.0",
+                text  = stringResource(R.string.about_version),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -93,14 +95,14 @@ fun AboutScreen(
 
             // ── Description ───────────────────────────────────────────────
             Text(
-                text  = "Aplikasi ini digunakan untuk memudahkan kita membaca dan memahami Al Quran.",
+                text  = stringResource(R.string.about_description),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Untuk komentar atau masukan bisa melalui",
+                text  = stringResource(R.string.about_feedback_label),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
@@ -121,7 +123,7 @@ fun AboutScreen(
 
             // ── Credits ───────────────────────────────────────────────────
             Text(
-                text  = "Terimakasih kepada:",
+                text  = stringResource(R.string.about_credits_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -130,7 +132,7 @@ fun AboutScreen(
 
             Column(modifier = Modifier.padding(bottom = 12.dp)) {
                 Text(
-                    text       = "• Quran image",
+                    text       = "• " + stringResource(R.string.about_credit_quran_image),
                     style      = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
@@ -140,23 +142,23 @@ fun AboutScreen(
                 )
             }
             CreditItem(
-                label = "Quran tulisan Arab",
+                label = stringResource(R.string.about_credit_quran_text),
                 url   = "https://api.quran.com/api/v4/quran/verses/uthmani",
             )
             CreditItem(
-                label = "Terjemahan bahasa Indonesia",
+                label = stringResource(R.string.about_credit_translation_id),
                 url   = "https://github.com/rioastamal/quran-text",
             )
             CreditItem(
-                label = "Terjemahan bahasa Inggris",
+                label = stringResource(R.string.about_credit_translation_en),
                 url   = "https://quranyusufali.com/",
             )
             CreditItem(
-                label = "Quran audio",
+                label = stringResource(R.string.about_credit_audio),
                 url   = "https://everyayah.com/",
             )
             CreditItem(
-                label = "Icon",
+                label = stringResource(R.string.about_credit_icons),
                 url   = "https://icons8.com/",
             )
 

@@ -25,9 +25,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.capitalize
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import kotlinx.coroutines.launch
 
 /**
@@ -121,7 +123,7 @@ internal fun EditionSelectorSheetContent(
     ) {
         // ── Sheet title ───────────────────────────────────────────────────
         Text(
-            text = "Mushaf edition",
+            text = stringResource(R.string.edition_selector_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
         )
@@ -135,7 +137,7 @@ internal fun EditionSelectorSheetContent(
             if (availableEditions.isEmpty()) {
                 // Graceful fallback when no editions are discoverable (stripped build, etc.)
                 Text(
-                    text = "No editions available.",
+                    text = stringResource(R.string.edition_selector_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
@@ -193,7 +195,7 @@ private fun EditionRow(
             {
                 Icon(
                     imageVector = Icons.Filled.Check,
-                    contentDescription = "Active",
+                    contentDescription = stringResource(R.string.edition_selector_active_desc),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

@@ -39,9 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quranku.app.R
+import com.quranku.app.domain.model.AppLanguage
 import com.quranku.app.domain.model.ReciterOption
 
 /** Range for font size sliders — continuous, no steps. */
@@ -60,12 +63,14 @@ private const val FONT_SIZE_MAX = 36f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
+    appLanguage: AppLanguage = AppLanguage.SYSTEM_DEFAULT,
     translationLanguage: String,
     darkModeEnabled: Boolean,
     arabicFontSize: Float,
     translationFontSize: Float,
     reciterKey: String = ReciterOption.ALAFASY.urlKey,
     targetPagesPerDay: Int = 10,
+    onAppLanguageChanged: (AppLanguage) -> Unit = {},
     onTranslationLanguageChanged: (String) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
     onArabicFontSizeChanged: (Float) -> Unit,
@@ -94,14 +99,22 @@ fun SettingsSheet(
         ) {
             // Title
             Text(
-                text = "Settings",
+                text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
 
+            // ── App language section ────────────────────────────────────────
+            AppLanguageDropdown(
+                appLanguage = appLanguage,
+                onAppLanguageChanged = onAppLanguageChanged,
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
             // ── Translation section ───────────────────────────────────────
             Text(
-                text = "Translation",
+                text = stringResource(R.string.settings_section_translation),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
@@ -120,7 +133,7 @@ fun SettingsSheet(
                     onClick = { onTranslationLanguageChanged("id") },
                 )
                 Text(
-                    text = "Indonesian (Kemenag)",
+                    text = stringResource(R.string.settings_translation_indonesian),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -139,7 +152,7 @@ fun SettingsSheet(
                     onClick = { onTranslationLanguageChanged("en") },
                 )
                 Text(
-                    text = "English (Yusuf Ali)",
+                    text = stringResource(R.string.settings_translation_english),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -149,7 +162,7 @@ fun SettingsSheet(
 
             // ── Appearance section ─────────────────────────────────────────
             Text(
-                text = "Appearance",
+                text = stringResource(R.string.settings_section_appearance),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
@@ -168,7 +181,7 @@ fun SettingsSheet(
                     onCheckedChange = onDarkModeChanged,
                 )
                 Text(
-                    text = "Dark Mode",
+                    text = stringResource(R.string.settings_dark_mode),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -178,7 +191,7 @@ fun SettingsSheet(
 
             // ── Font size section ─────────────────────────────────────────
             Text(
-                text = "Font size",
+                text = stringResource(R.string.settings_section_font_size),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 4.dp, top = 4.dp),
@@ -194,7 +207,7 @@ fun SettingsSheet(
 
             // Translation text font size
             FontSizeSlider(
-                label = "Terjemahan",
+                label = stringResource(R.string.settings_font_preview_translation),
                 value = translationFontSize,
                 onValueChange = onTranslationFontSizeChanged,
                 isArabic = false,
@@ -204,7 +217,7 @@ fun SettingsSheet(
 
             // ── Audio section ─────────────────────────────────────────
             Text(
-                text = "Audio",
+                text = stringResource(R.string.settings_section_audio),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 4.dp, top = 4.dp),
@@ -219,7 +232,7 @@ fun SettingsSheet(
 
             // ── Progres Tilawah section ───────────────────────────────────
             Text(
-                text = "Progres Tilawah",
+                text = stringResource(R.string.settings_section_tilawah_progress),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 8.dp, top = 4.dp),
@@ -237,7 +250,7 @@ fun SettingsSheet(
                         if (n > 0) onTargetPagesPerDayChanged(n)
                     }
                 },
-                label = { Text("Target halaman per hari") },
+                label = { Text(stringResource(R.string.settings_target_pages_per_day)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
@@ -342,6 +355,68 @@ private fun FontSizeSlider(
 }
 
 /**
+ * An [ExposedDropdownMenuBox] letting the user choose the app's display language.
+ *
+ * This controls UI chrome language (buttons, labels, toasts) via
+ * [com.quranku.app.util.LocaleManager] / [AppCompatDelegate.setApplicationLocales] — it
+ * is independent from the Quran translation edition chosen in the Translation section
+ * above.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppLanguageDropdown(
+    appLanguage: AppLanguage,
+    onAppLanguageChanged: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    @Composable
+    fun displayNameFor(language: AppLanguage): String = when (language) {
+        AppLanguage.SYSTEM_DEFAULT -> stringResource(R.string.app_language_system_default)
+        AppLanguage.ENGLISH -> stringResource(R.string.app_language_english)
+        AppLanguage.INDONESIAN -> stringResource(R.string.app_language_indonesian)
+    }
+    
+    // Only show English and Indonesian options (exclude System Default)
+    val availableLanguages = listOf(AppLanguage.ENGLISH, AppLanguage.INDONESIAN)
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = displayNameFor(appLanguage),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.settings_language_label)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            modifier = Modifier
+                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            availableLanguages.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(displayNameFor(option)) },
+                    onClick = {
+                        onAppLanguageChanged(option)
+                        expanded = false
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+/**
  * An [ExposedDropdownMenuBox] letting the user choose a Quran reciter.
  *
  * Shows [ReciterOption.displayName] for each entry; calls [onReciterKeyChanged] with
@@ -368,7 +443,7 @@ private fun ReciterDropdown(
             value = selectedReciter.displayName,
             onValueChange = {},
             readOnly = true,
-            label = { Text("Reciter") },
+            label = { Text(stringResource(R.string.settings_reciter_label)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
             modifier = Modifier

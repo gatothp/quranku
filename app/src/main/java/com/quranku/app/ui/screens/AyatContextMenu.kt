@@ -29,11 +29,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.quranku.app.R
 import com.quranku.app.domain.model.AudioPlaybackState
 import com.quranku.app.viewmodel.AyatContextMenuState
 
@@ -134,7 +136,10 @@ fun AyatContextMenu(
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.PlayCircle,
-                                contentDescription = if (isPlayingThis) "Stop audio" else "Play recitation",
+                                contentDescription = if (isPlayingThis)
+                                    stringResource(R.string.audio_stop_desc)
+                                else
+                                    stringResource(R.string.reader_play_recitation),
                                 tint = if (isPlayingThis)
                                     MaterialTheme.colorScheme.primary
                                 else
@@ -147,7 +152,11 @@ fun AyatContextMenu(
                     IconButton(onClick = onTranslation) {
                         Icon(
                             imageVector = Icons.Outlined.Language,
-                            contentDescription = "View translation for ${state.suratDisplayName} ${state.ayatRef.ayat}"
+                            contentDescription = stringResource(
+                                R.string.translation_view_for_desc,
+                                state.suratDisplayName,
+                                state.ayatRef.ayat,
+                            )
                         )
                     }
 
@@ -157,7 +166,10 @@ fun AyatContextMenu(
                         if (bitmap != null) {
                             Image(
                                 bitmap = bitmap,
-                                contentDescription = if (state.isFavorited) "Remove from favorites" else "Add to favorites",
+                                contentDescription = if (state.isFavorited)
+                                    stringResource(R.string.favorite_remove_desc)
+                                else
+                                    stringResource(R.string.action_add_to_favorites),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = ColorFilter.tint(
                                     if (state.isFavorited)
@@ -181,7 +193,7 @@ fun AyatContextMenu(
                         if (moreBitmap != null) {
                             Image(
                                 bitmap = moreBitmap,
-                                contentDescription = "Ask ChatGPT about this ayat",
+                                contentDescription = stringResource(R.string.ask_chatgpt_desc),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.size(24.dp)
@@ -189,7 +201,7 @@ fun AyatContextMenu(
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.Language,
-                                contentDescription = "Ask ChatGPT about this ayat",
+                                contentDescription = stringResource(R.string.ask_chatgpt_desc),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }

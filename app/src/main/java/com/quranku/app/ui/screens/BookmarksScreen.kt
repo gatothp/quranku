@@ -51,9 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
 import com.quranku.app.viewmodel.BookmarkUiState
@@ -104,7 +106,7 @@ fun BookmarkTopBarActions(
     IconButton(onClick = { onSetTilawah(currentPage) }) {
         Icon(
             imageVector = Icons.Filled.AutoStories,
-            contentDescription = "Set tilawah progress to page $currentPage"
+            contentDescription = stringResource(R.string.bookmark_set_tilawah_progress_desc, currentPage)
         )
     }
 
@@ -116,9 +118,9 @@ fun BookmarkTopBarActions(
         Icon(
             imageVector = if (userLimitReached) Icons.Outlined.BookmarkBorder else Icons.Outlined.BookmarkBorder,
             contentDescription = if (userLimitReached)
-                "Bookmark limit reached"
+                stringResource(R.string.bookmark_limit_reached_desc)
             else
-                "Add bookmark for page $currentPage",
+                stringResource(R.string.bookmark_add_for_page_desc, currentPage),
             tint = if (userLimitReached)
                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             else
@@ -147,9 +149,10 @@ fun BookmarkAddRenameSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
+    val pageNameTemplate = stringResource(R.string.bookmark_page_name_default)
     val defaultName = when (action) {
-        is BookmarkSheetAction.SetTilawah -> "Page ${action.page}"
-        is BookmarkSheetAction.AddUser    -> "Page ${action.page}"
+        is BookmarkSheetAction.SetTilawah -> pageNameTemplate.format(action.page)
+        is BookmarkSheetAction.AddUser    -> pageNameTemplate.format(action.page)
         is BookmarkSheetAction.Rename     -> action.entry.name
         is BookmarkSheetAction.SetBookmarksForPage -> ""  // Not used for this action type
     }
@@ -158,9 +161,9 @@ fun BookmarkAddRenameSheet(
     val isNameTooLong = nameText.length > MAX_BOOKMARK_NAME_LENGTH
 
     val title = when (action) {
-        is BookmarkSheetAction.SetTilawah -> "Set tilawah progress"
-        is BookmarkSheetAction.AddUser    -> "Add bookmark"
-        is BookmarkSheetAction.Rename     -> "Rename bookmark"
+        is BookmarkSheetAction.SetTilawah -> stringResource(R.string.bookmark_sheet_title_set_tilawah)
+        is BookmarkSheetAction.AddUser    -> stringResource(R.string.bookmark_sheet_title_add)
+        is BookmarkSheetAction.Rename     -> stringResource(R.string.bookmark_sheet_title_rename)
         is BookmarkSheetAction.SetBookmarksForPage -> ""  // Not used
     }
 
@@ -201,7 +204,7 @@ fun BookmarkAddRenameSheet(
             OutlinedTextField(
                 value = nameText,
                 onValueChange = { nameText = it },
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.bookmark_name_label)) },
                 singleLine = true,
                 isError = isNameTooLong,
                 supportingText = {
@@ -211,7 +214,7 @@ fun BookmarkAddRenameSheet(
                     ) {
                         if (isNameTooLong) {
                             Text(
-                                text = "Name must be $MAX_BOOKMARK_NAME_LENGTH characters or fewer",
+                                text = stringResource(R.string.bookmark_name_too_long, MAX_BOOKMARK_NAME_LENGTH),
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -219,7 +222,7 @@ fun BookmarkAddRenameSheet(
                             Spacer(Modifier.weight(1f))
                         }
                         Text(
-                            text = "${nameText.length} / $MAX_BOOKMARK_NAME_LENGTH",
+                            text = stringResource(R.string.bookmark_name_char_count, nameText.length, MAX_BOOKMARK_NAME_LENGTH),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isNameTooLong)
                                 MaterialTheme.colorScheme.error
@@ -239,12 +242,12 @@ fun BookmarkAddRenameSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { dismiss() }) { Text("Cancel") }
+                TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.bookmark_action_cancel)) }
                 Spacer(Modifier.width(8.dp))
                 TextButton(
                     onClick = { save() },
                     enabled = !isNameTooLong
-                ) { Text("Save") }
+                ) { Text(stringResource(R.string.bookmark_action_save)) }
             }
         }
     }
@@ -302,7 +305,7 @@ fun BookmarkChecklistSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "Set bookmarks for page $page",
+                text = stringResource(R.string.bookmark_checklist_title, page),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
             )
@@ -321,8 +324,8 @@ fun BookmarkChecklistSheet(
                         BookmarkType.USER    -> Icons.Filled.Bookmark
                     }
                     val iconDesc = when (entry.type) {
-                        BookmarkType.TILAWAH -> "Tilawah bookmark"
-                        BookmarkType.USER    -> "User bookmark"
+                        BookmarkType.TILAWAH -> stringResource(R.string.bookmark_tilawah_desc)
+                        BookmarkType.USER    -> stringResource(R.string.bookmark_user_desc)
                     }
 
                     Row(
@@ -350,7 +353,7 @@ fun BookmarkChecklistSheet(
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
                             )
                             Text(
-                                text = "Page ${entry.page}",
+                                text = stringResource(R.string.bookmark_page_label, entry.page),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -364,7 +367,7 @@ fun BookmarkChecklistSheet(
                 onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text("Done")
+                Text(stringResource(R.string.bookmark_action_done))
             }
         }
     }
@@ -397,10 +400,14 @@ fun BookmarksListScreen(
     onLimitShown: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val limitReachedMessage = stringResource(
+        R.string.bookmark_limit_reached_message,
+        BookmarkViewModel.MAX_USER_BOOKMARKS,
+    )
 
     LaunchedEffect(uiState.limitReached) {
         if (uiState.limitReached) {
-            snackbarHostState.showSnackbar(BookmarkViewModel.MSG_LIMIT_REACHED)
+            snackbarHostState.showSnackbar(limitReachedMessage)
             onLimitShown()
         }
     }
@@ -408,12 +415,12 @@ fun BookmarksListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Bookmarks") },
+                title = { Text(stringResource(R.string.bookmarks_title)) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Bookmark,
-                            contentDescription = "Close bookmarks"
+                            contentDescription = stringResource(R.string.bookmarks_close_desc)
                         )
                     }
                 },
@@ -465,7 +472,7 @@ fun BookmarksListScreen(
                                         modifier = Modifier.padding(end = 8.dp),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
-                                    Text("Add Bookmark")
+                                    Text(stringResource(R.string.bookmark_add_button))
                                 }
                             }
                         }
@@ -517,17 +524,17 @@ private fun BookmarkListRow(
     val (icon, secondaryText) = when (entry.type) {
         BookmarkType.TILAWAH -> Pair(
             Icons.Filled.AutoStories,
-            "Tilawah progress · Page ${entry.page}"
+            stringResource(R.string.bookmark_tilawah_progress_page, entry.page)
         )
         BookmarkType.USER -> Pair(
             Icons.Filled.Bookmark,
-            "Page ${entry.page}"
+            stringResource(R.string.bookmark_page_label, entry.page)
         )
     }
 
     val iconDesc = when (entry.type) {
-        BookmarkType.TILAWAH -> "Tilawah bookmark"
-        BookmarkType.USER    -> "User bookmark"
+        BookmarkType.TILAWAH -> stringResource(R.string.bookmark_tilawah_desc)
+        BookmarkType.USER    -> stringResource(R.string.bookmark_user_desc)
     }
 
     ListItem(
@@ -551,7 +558,7 @@ private fun BookmarkListRow(
                 IconButton(onClick = { overflowExpanded = true }) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More options for ${entry.name}"
+                        contentDescription = stringResource(R.string.bookmark_more_options_desc, entry.name)
                     )
                 }
                 DropdownMenu(
@@ -559,7 +566,7 @@ private fun BookmarkListRow(
                     onDismissRequest = { overflowExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Rename") },
+                        text = { Text(stringResource(R.string.bookmark_action_rename)) },
                         onClick = {
                             overflowExpanded = false
                             onRename()
@@ -567,7 +574,7 @@ private fun BookmarkListRow(
                     )
                     if (onDelete != null) {
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.bookmark_action_delete)) },
                             onClick = {
                                 overflowExpanded = false
                                 onDelete()
@@ -599,7 +606,7 @@ private fun BookmarksEmptyState(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "No bookmarks yet. Use the bookmark icon in the reader to save your progress.",
+            text = stringResource(R.string.bookmarks_empty_state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

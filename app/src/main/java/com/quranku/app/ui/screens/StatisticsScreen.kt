@@ -28,9 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import com.quranku.app.viewmodel.StatisticsUiState
 import com.quranku.app.viewmodel.StatisticsViewModel
 
@@ -109,7 +111,7 @@ internal fun StatisticsSheetContent(
     ) {
         // ── Title ─────────────────────────────────────────────────────────────
         Text(
-            text  = "Reading statistics",
+            text  = stringResource(R.string.statistics_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(bottom = 4.dp)
         )
@@ -120,36 +122,30 @@ internal fun StatisticsSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Today — daily pages-read total (Requirement 12.2)
+            val todayDesc = stringResource(R.string.statistics_today_desc, uiState.daily)
             StatCard(
-                label = "Today",
+                label = stringResource(R.string.statistics_today),
                 value = uiState.daily,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        contentDescription = "Today: ${uiState.daily} pages read"
-                    }
+                contentDesc = todayDesc,
+                modifier = Modifier.weight(1f)
             )
 
             // This week — weekly pages-read total (Requirement 12.3)
+            val weekDesc = stringResource(R.string.statistics_week_desc, uiState.weekly)
             StatCard(
-                label = "This week",
+                label = stringResource(R.string.statistics_week),
                 value = uiState.weekly,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        contentDescription = "This week: ${uiState.weekly} pages read"
-                    }
+                contentDesc = weekDesc,
+                modifier = Modifier.weight(1f)
             )
 
             // This month — monthly pages-read total (Requirement 12.4)
+            val monthDesc = stringResource(R.string.statistics_month_desc, uiState.monthly)
             StatCard(
-                label = "This month",
+                label = stringResource(R.string.statistics_month),
                 value = uiState.monthly,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        contentDescription = "This month: ${uiState.monthly} pages read"
-                    }
+                contentDesc = monthDesc,
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -167,17 +163,16 @@ internal fun StatisticsSheetContent(
                     .align(Alignment.CenterHorizontally)
             )
 
+            val emptyStateText = stringResource(R.string.statistics_empty_state)
             Text(
-                text = "No reading recorded yet. Advance your tilawah bookmark as you " +
-                        "read to start tracking progress.",
+                text = emptyStateText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "No reading recorded yet. Advance your tilawah " +
-                                "bookmark as you read to start tracking progress."
+                        contentDescription = emptyStateText
                     }
             )
         }
@@ -203,10 +198,13 @@ internal fun StatisticsSheetContent(
 private fun StatCard(
     label: String,
     value: Int,
+    contentDesc: String,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.semantics {
+            contentDescription = contentDesc
+        },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),

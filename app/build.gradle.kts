@@ -99,6 +99,9 @@ android {
 dependencies {
     // AndroidX core
     implementation(libs.androidx.core.ktx)
+    // AppCompat: required for per-app language switching (AppCompatDelegate.setApplicationLocales)
+    // to work correctly below API 33 — it needs an AppCompatActivity context.
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)

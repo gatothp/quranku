@@ -29,8 +29,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import com.quranku.app.domain.model.LastReadEntry
 import com.quranku.app.viewmodel.LastReadViewModel
 import java.text.SimpleDateFormat
@@ -76,12 +79,12 @@ fun LastReadScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Last Read") },
+                title = { Text(stringResource(R.string.last_read_title)) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.History,
-                            contentDescription = "Close last read"
+                            contentDescription = stringResource(R.string.last_read_close_desc)
                         )
                     }
                 }
@@ -140,9 +143,9 @@ private fun LastReadRow(
     val headline = if (pageInfo != null) {
         "${pageInfo.surahName} ${pageInfo.ayahRange}"
     } else {
-        "Page ${entry.pageNumber}"
+        stringResource(R.string.last_read_page_fallback, entry.pageNumber)
     }
-    val subtext = "Page ${entry.pageNumber} · ${formatTimestamp(entry.timestamp)}"
+    val subtext = stringResource(R.string.last_read_page_fallback, entry.pageNumber) + " · ${formatTimestamp(entry.timestamp)}"
 
     ListItem(
         headlineContent = {
@@ -161,7 +164,7 @@ private fun LastReadRow(
         leadingContent = {
             Icon(
                 imageVector = Icons.Outlined.History,
-                contentDescription = "Last read page ${entry.pageNumber}",
+                contentDescription = stringResource(R.string.last_read_page_desc, entry.pageNumber),
                 tint = MaterialTheme.colorScheme.primary
             )
         },
@@ -187,7 +190,7 @@ private fun LastReadEmptyState(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "No reading history yet. Start reading to see your recent pages here.",
+            text = stringResource(R.string.last_read_empty_state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -197,7 +200,9 @@ private fun LastReadEmptyState(modifier: Modifier = Modifier) {
 
 // ── Timestamp formatter ───────────────────────────────────────────────────────
 
+@Composable
 private fun formatTimestamp(timestamp: Long): String {
+    val context = LocalContext.current
     val now = System.currentTimeMillis()
     val diffMs = now - timestamp
     val diffMinutes = diffMs / (60 * 1000)
@@ -205,10 +210,10 @@ private fun formatTimestamp(timestamp: Long): String {
     val diffDays = diffMs / (24 * 60 * 60 * 1000)
 
     return when {
-        diffMinutes < 1  -> "Just now"
-        diffMinutes < 60 -> "$diffMinutes min ago"
-        diffHours < 24   -> "$diffHours h ago"
-        diffDays < 7     -> "$diffDays d ago"
+        diffMinutes < 1  -> context.getString(R.string.last_read_time_just_now)
+        diffMinutes < 60 -> context.getString(R.string.last_read_time_minutes, diffMinutes)
+        diffHours < 24   -> context.getString(R.string.last_read_time_hours, diffHours)
+        diffDays < 7     -> context.getString(R.string.last_read_time_days, diffDays)
         else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(timestamp))
     }
 }

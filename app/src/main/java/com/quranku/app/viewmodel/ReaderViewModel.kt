@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
  */
 data class ReaderUiState(
     val currentPage: Int = 1,
-    val edition: String = "madinah",
+    val edition: String = "madinah_v2",
     val darkMode: Boolean = false,
     val boundaryHit: BoundaryHint? = null,
     val loadError: PageLoadError? = null

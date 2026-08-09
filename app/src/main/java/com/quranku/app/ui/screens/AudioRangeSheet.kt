@@ -47,9 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.quranku.app.R
 import com.quranku.app.domain.model.RangePlaybackConfig
 import com.quranku.app.domain.model.RangePlaybackState
 
@@ -152,7 +154,7 @@ fun AudioRangeSheet(
         ) {
             // ── Title ─────────────────────────────────────────────────────────
             Text(
-                text  = "Play Recitation",
+                text  = stringResource(R.string.audio_range_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -177,7 +179,7 @@ fun AudioRangeSheet(
 
             // ── From section ──────────────────────────────────────────────────
             Text(
-                text  = "From",
+                text  = stringResource(R.string.audio_range_from),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -186,7 +188,7 @@ fun AudioRangeSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SuratDropdown(
-                    label        = "Surat",
+                    label        = stringResource(R.string.goto_surat_label),
                     selected     = fromSurat,
                     suratNames   = suratNames,
                     onSelected   = { s ->
@@ -200,7 +202,7 @@ fun AudioRangeSheet(
                     modifier     = Modifier.weight(1f),
                 )
                 AyatNumberField(
-                    label    = "Ayat",
+                    label    = stringResource(R.string.goto_ayat_label),
                     value    = fromAyat,
                     maxAyat  = fromMaxAyat,
                     onChange = { fromAyat = it },
@@ -210,7 +212,7 @@ fun AudioRangeSheet(
 
             // ── To section ────────────────────────────────────────────────────
             Text(
-                text  = "To",
+                text  = stringResource(R.string.audio_range_to),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -219,7 +221,7 @@ fun AudioRangeSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SuratDropdown(
-                    label      = "Surat",
+                    label      = stringResource(R.string.goto_surat_label),
                     selected   = toSurat,
                     suratNames = suratNames,
                     onSelected = { s ->
@@ -231,7 +233,7 @@ fun AudioRangeSheet(
                     modifier   = Modifier.weight(1f),
                 )
                 AyatNumberField(
-                    label    = "Ayat",
+                    label    = stringResource(R.string.goto_ayat_label),
                     value    = toAyat,
                     maxAyat  = toMaxAyat,
                     onChange = { toAyat = it },
@@ -242,7 +244,7 @@ fun AudioRangeSheet(
             // ── Warning if toSurat < fromSurat ────────────────────────────────
             if (showSuratWarning) {
                 Text(
-                    text  = "⚠ \"To\" surat is less than \"From\" surat.",
+                    text  = stringResource(R.string.audio_range_surat_order_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -250,7 +252,7 @@ fun AudioRangeSheet(
 
             // ── Loop count ────────────────────────────────────────────────────
             Text(
-                text  = "Repeat",
+                text  = stringResource(R.string.audio_range_repeat),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -277,13 +279,13 @@ fun AudioRangeSheet(
                     ) {
                         Icon(Icons.Default.Stop, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Stop")
+                        Text(stringResource(R.string.audio_action_stop))
                     }
                 } else {
                     TextButton(
                         onClick  = onDismiss,
                         modifier = Modifier.weight(1f),
-                    ) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.bookmark_action_cancel)) }
                 }
 
                 Button(
@@ -302,7 +304,7 @@ fun AudioRangeSheet(
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Play")
+                    Text(stringResource(R.string.audio_action_play))
                 }
             }
 
@@ -320,7 +322,8 @@ private fun RangeStatusBanner(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val suratName = suratNames[state.currentSurat] ?: "Surat ${state.currentSurat}"
+    val suratName = suratNames[state.currentSurat]
+        ?: stringResource(R.string.audio_surat_number_fallback, state.currentSurat)
     val loopLabel = "${state.currentLoop} / ${state.config.loopCount}"
 
     Row(
@@ -330,7 +333,10 @@ private fun RangeStatusBanner(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text  = if (state.isDownloading) "Downloading…" else "▶ Playing",
+                text  = if (state.isDownloading)
+                    stringResource(R.string.audio_range_downloading)
+                else
+                    stringResource(R.string.audio_range_playing),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (state.isDownloading)
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,7 +349,7 @@ private fun RangeStatusBanner(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text  = "Loop $loopLabel",
+                text  = stringResource(R.string.audio_range_loop_label, loopLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -354,7 +360,7 @@ private fun RangeStatusBanner(
                 contentColor = MaterialTheme.colorScheme.error,
             ),
         ) {
-            Icon(Icons.Default.Stop, contentDescription = "Stop")
+            Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.audio_action_stop))
         }
     }
 }
@@ -371,7 +377,7 @@ private fun SuratDropdown(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val displayName = suratNames[selected] ?: "Surat $selected"
+    val displayName = suratNames[selected] ?: stringResource(R.string.audio_surat_number_fallback, selected)
 
     ExposedDropdownMenuBox(
         expanded        = expanded,
@@ -393,7 +399,7 @@ private fun SuratDropdown(
             onDismissRequest = { expanded = false },
         ) {
             for (number in 1..114) {
-                val name = suratNames[number] ?: "Surat $number"
+                val name = suratNames[number] ?: stringResource(R.string.audio_surat_number_fallback, number)
                 DropdownMenuItem(
                     text     = { Text("$number. $name") },
                     onClick  = { onSelected(number); expanded = false },
@@ -437,7 +443,7 @@ private fun AyatNumberField(
         label         = { Text(label) },
         singleLine    = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        supportingText = { Text("1–$maxAyat") },
+        supportingText = { Text(stringResource(R.string.audio_range_ayat_bounds, maxAyat)) },
         modifier      = modifier,
     )
 }

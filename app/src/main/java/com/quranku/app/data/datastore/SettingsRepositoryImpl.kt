@@ -44,7 +44,7 @@ class SettingsRepositoryImpl(
     private companion object Defaults {
         const val DEFAULT_LAST_PAGE = 1
         const val DEFAULT_DARK_MODE = false
-        const val DEFAULT_ACTIVE_EDITION = "madinah"
+        const val DEFAULT_ACTIVE_EDITION = "madinah_v2"
         const val DEFAULT_LOCK_ORIENTATION = false
         const val DEFAULT_LANDSCAPE_ORIENTATION = false
         const val DEFAULT_TRANSLATION_LANGUAGE = "id"

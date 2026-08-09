@@ -6,9 +6,11 @@
         the Activity can launch before the Compose content is drawn — it sets a
         transparent/windowBackground so there is no flash.
     -->
-    <style name="Theme.Quranku" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Quranku" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
     </style>
 </resources>

@@ -179,6 +179,11 @@ class BookmarkViewModel(
 
     companion object {
         const val MAX_USER_BOOKMARKS = 4
+        
+        @Deprecated(
+            "Use stringResource(R.string.bookmark_limit_reached_message, MAX_USER_BOOKMARKS) in UI instead",
+            ReplaceWith("stringResource(R.string.bookmark_limit_reached_message, MAX_USER_BOOKMARKS)")
+        )
         const val MSG_LIMIT_REACHED  = "You've reached the maximum of 4 bookmarks."
     }
 }
