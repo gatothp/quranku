@@ -150,6 +150,7 @@
     <string name="home_signed_in_as">Signed in as %1$s</string>
     <string name="home_sign_in">Sign in</string>
     <string name="home_page_fallback">Page %1$d</string>
+    <string name="home_juz_fallback">Juz %1$d</string>
     <string name="home_continue_reading">Continue reading</string>
     <string name="home_play_desc">Play</string>
     <string name="home_nav_last_read">Last Read</string>

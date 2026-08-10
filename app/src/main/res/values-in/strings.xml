@@ -159,10 +159,11 @@
     <string name="home_signed_in_as">Masuk sebagai %1$s</string>
     <string name="home_sign_in">Masuk</string>
     <string name="home_page_fallback">Halaman %1$d</string>
+    <string name="home_juz_fallback">Juz %1$d</string>
     <string name="home_continue_reading">Lanjut baca</string>
     <string name="home_play_desc">Putar</string>
-    <string name="home_nav_last_read">Terakhir Dibaca</string>
-    <string name="home_nav_go_to">Ke</string>
+    <string name="home_nav_last_read">Terakhir</string>
+    <string name="home_nav_go_to">Buka</string>
     <string name="home_nav_search">Cari</string>
     <string name="home_nav_bookmarks">Bookmark</string>
     <string name="home_nav_favorites">Favorit</string>

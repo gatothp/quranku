@@ -404,10 +404,12 @@ fun QurankulApp() {
                             } else {
                                 "$firstAyat-$lastAyat"
                             }
+                            val juzNumber = index.juzFolderForPage(page).getOrNull() ?: 1
                             com.quranku.app.ui.screens.PageInfo(
                                 surahName = suratName,
                                 ayahRange = ayahRange,
-                                pageNumber = page
+                                pageNumber = page,
+                                juzNumber = juzNumber
                             )
                         } else {
                             null

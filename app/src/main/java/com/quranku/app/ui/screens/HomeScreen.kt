@@ -93,12 +93,13 @@ private val SectionBg       = Color(0xFFF5F5F5)   // page background
 private val IconBg          = Color(0xFFEAF4ED)   // light green icon background
 
 /**
- * Page information containing surah name, ayah range, and page number
+ * Page information containing surah name, ayah range, page number, and juz number
  */
 data class PageInfo(
     val surahName: String,      // e.g., "Al-Baqarah"
     val ayahRange: String,      // e.g., "1-7"
-    val pageNumber: Int         // e.g., 1
+    val pageNumber: Int,        // e.g., 1
+    val juzNumber: Int = 1      // e.g., 1 (1..30)
 )
 
 /**
@@ -334,6 +335,16 @@ private fun HeroReadingCard(
         stringResource(R.string.home_page_fallback, lastPage)
     }
     val pageDisplay = stringResource(R.string.home_page_fallback, pageInfo?.pageNumber ?: lastPage)
+    val juzDisplay = if (pageInfo != null) {
+        stringResource(R.string.home_juz_fallback, pageInfo.juzNumber)
+    } else {
+        ""
+    }
+    val fullPageDisplay = if (juzDisplay.isNotEmpty()) {
+        "$pageDisplay, $juzDisplay"
+    } else {
+        pageDisplay
+    }
 
     Row(
         modifier = modifier
@@ -362,7 +373,7 @@ private fun HeroReadingCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = pageDisplay,
+                    text = fullPageDisplay,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.7f),
                 )
