@@ -51,6 +51,7 @@ import com.quranku.app.viewmodel.SearchViewModel
 import com.quranku.app.viewmodel.StatisticsViewModel
 import com.quranku.app.viewmodel.SyncViewModel
 import com.quranku.app.viewmodel.TranslationViewModel
+import com.quranku.app.viewmodel.TodayProgressViewModel
 import com.quranku.app.viewmodel.ViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -156,7 +157,16 @@ fun QurankulApp() {
     val audioPlaybackState by audioVm.playbackState.collectAsState()
     val rangePlaybackState by audioVm.rangePlaybackState.collectAsState()
     val syncState          by syncVm.syncState.collectAsState()
-    val statsState         by statisticsVm.uiState.collectAsState()    // Apply orientation lock
+    val statsState         by statisticsVm.uiState.collectAsState()
+    
+    // Create a ViewModel instance for today's progress adjustment
+    val todayProgressVm: TodayProgressViewModel = viewModel(factory = factory)
+    val todayProgressState by todayProgressVm.uiState.collectAsState()
+
+    // Connect TodayProgressViewModel to StatisticsViewModel so stats refresh when progress changes
+    LaunchedEffect(Unit) {
+        todayProgressVm.setStatisticsViewModel(statisticsVm)
+    }    // Apply orientation lock
     val activity = context as? android.app.Activity
     LaunchedEffect(lockOrientation, landscapeOrientation) {
         activity?.requestedOrientation = when {
@@ -666,6 +676,7 @@ fun QurankulApp() {
             translationFontSize = translationFontSize,
             reciterKey = reciterKey,
             targetPagesPerDay = targetPagesPerDay,
+            currentDailyProgress = todayProgressState.currentDailyProgress,
             onAppLanguageChanged = { language ->
                 LocaleManager.apply(language)
                 // Force Activity recreation to apply new locale
@@ -688,6 +699,9 @@ fun QurankulApp() {
             },
             onTargetPagesPerDayChanged = { pages ->
                 scope.launch { app.settingsRepository.setTargetPagesPerDay(pages) }
+            },
+            onCurrentDailyProgressChanged = { newProgress ->
+                todayProgressVm.adjustTodayProgress(newProgress)
             },
             onDismissRequest = { showSettingsSheet = false }
         )

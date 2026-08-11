@@ -35,4 +35,10 @@ interface ReadingEventDao {
      */
     @Query("SELECT * FROM reading_events ORDER BY id ASC")
     suspend fun getAllEvents(): List<ReadingEventEntity>
+
+    /**
+     * Deletes the reading event with the given [id].
+     */
+    @Query("DELETE FROM reading_events WHERE id = :id")
+    suspend fun deleteEvent(id: Long)
 }

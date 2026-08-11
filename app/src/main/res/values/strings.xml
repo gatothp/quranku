@@ -21,6 +21,7 @@
     <string name="settings_reciter_label">Reciter</string>
     <string name="settings_section_tilawah_progress">Tilawah Progress</string>
     <string name="settings_target_pages_per_day">Target pages per day</string>
+    <string name="settings_today_progress">Today\'s progress</string>
 
     <!-- ── Common actions ───────────────────────────────────────────────── -->
     <string name="action_retry">Retry</string>

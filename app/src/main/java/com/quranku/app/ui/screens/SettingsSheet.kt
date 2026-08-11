@@ -70,6 +70,7 @@ fun SettingsSheet(
     translationFontSize: Float,
     reciterKey: String = ReciterOption.ALAFASY.urlKey,
     targetPagesPerDay: Int = 10,
+    currentDailyProgress: Int = 0,
     onAppLanguageChanged: (AppLanguage) -> Unit = {},
     onTranslationLanguageChanged: (String) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
@@ -77,6 +78,7 @@ fun SettingsSheet(
     onTranslationFontSizeChanged: (Float) -> Unit,
     onReciterKeyChanged: (String) -> Unit = {},
     onTargetPagesPerDayChanged: (Int) -> Unit = {},
+    onCurrentDailyProgressChanged: (Int) -> Unit = {},
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(
@@ -251,6 +253,26 @@ fun SettingsSheet(
                     }
                 },
                 label = { Text(stringResource(R.string.settings_target_pages_per_day)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            )
+
+            // Today's progress
+            var todayProgressText by remember(currentDailyProgress) {
+                mutableStateOf(currentDailyProgress.toString())
+            }
+            OutlinedTextField(
+                value = todayProgressText,
+                onValueChange = { v ->
+                    todayProgressText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n >= 0) onCurrentDailyProgressChanged(n)
+                    }
+                },
+                label = { Text(stringResource(R.string.settings_today_progress)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier

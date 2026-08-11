@@ -30,6 +30,7 @@
     <string name="settings_reciter_label">Qari</string>
     <string name="settings_section_tilawah_progress">Progres Tilawah</string>
     <string name="settings_target_pages_per_day">Target halaman per hari</string>
+    <string name="settings_today_progress">Progres hari ini</string>
 
     <!-- ── Common actions ───────────────────────────────────────────────── -->
     <string name="action_retry">Coba lagi</string>

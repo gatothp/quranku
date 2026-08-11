@@ -80,4 +80,18 @@ interface SettingsRepository {
 
     /** Persists [key] as the active reciter URL key. */
     suspend fun setReciterKey(key: String)
+
+    // ── Tilawah daily progress adjustment ──────────────────────────────────────
+
+    /**
+     * Adjusts today's reading progress to [newDailyProgress] pages.
+     *
+     * This method calculates the delta from current daily total and adjusts reading events accordingly:
+     * - If [newDailyProgress] > current: records a new reading event for the delta
+     * - If [newDailyProgress] < current: removes recent reading events from today
+     * - If [newDailyProgress] == current: no-op
+     *
+     * Weekly and monthly totals are automatically adjusted as a result of event changes.
+     */
+    suspend fun adjustTodayProgress(newDailyProgress: Int)
 }

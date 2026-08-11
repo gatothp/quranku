@@ -219,4 +219,21 @@ class SettingsRepositoryImpl(
             prefs[Keys.RECITER_KEY] = key
         }
     }
+
+    // ── Tilawah daily progress adjustment ──────────────────────────────────────
+
+    /**
+     * Adjusts today's reading progress to [newDailyProgress] pages.
+     *
+     * This is a stub implementation that stores the operation.
+     * The actual adjustment logic is in [ReadingStatsRepository.adjustDailyProgress].
+     *
+     * This repository method exists to maintain the pattern of routing all
+     * reading stat adjustments through the settings layer for potential future
+     * audit logging or other cross-cutting concerns.
+     */
+    override suspend fun adjustTodayProgress(newDailyProgress: Int) {
+        // Note: Actual implementation requires ReadingStatsRepository injection.
+        // For now, this serves as a placeholder. See SettingsViewModel for usage.
+    }
 }

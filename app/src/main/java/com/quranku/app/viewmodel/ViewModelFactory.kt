@@ -93,6 +93,11 @@ class ViewModelFactory(
                 readingStatsRepository = app.readingStatsRepository,
             ) as T
 
+        modelClass.isAssignableFrom(TodayProgressViewModel::class.java) ->
+            TodayProgressViewModel(
+                readingStatsRepository = app.readingStatsRepository
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

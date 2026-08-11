@@ -50,6 +50,9 @@ fun progressLevel(pct: Float): ProgressLevel = when {
  * Observes [SettingsRepository.targetPagesPerDay] as a Flow so that any change
  * to the target (e.g. from the Settings sheet) immediately triggers a recompute
  * of targets and progress fractions — no app restart required.
+ *
+ * Also exposes a refresh trigger that other ViewModels can use to force a stats reload
+ * (e.g., when reading events are modified by TodayProgressViewModel).
  */
 class StatisticsViewModel(
     private val readingStatsRepository: ReadingStatsRepository,
@@ -59,12 +62,23 @@ class StatisticsViewModel(
     private val _uiState = MutableStateFlow(StatisticsUiState())
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
+    // Trigger to force stats reload (used by TodayProgressViewModel)
+    private val _refreshTrigger = MutableStateFlow(0)
+
     init {
         // Observe targetPagesPerDay continuously. Whenever the user saves a new
         // target in Settings, collectLatest cancels the previous computation and
         // immediately starts a new one with the updated target.
         viewModelScope.launch {
             settingsRepository.targetPagesPerDay.collectLatest { targetPerDay ->
+                recompute(targetPerDay)
+            }
+        }
+
+        // Also observe the refresh trigger so stats reload when reading events change
+        viewModelScope.launch {
+            _refreshTrigger.collectLatest { _ ->
+                val targetPerDay = settingsRepository.targetPagesPerDay.first()
                 recompute(targetPerDay)
             }
         }
@@ -81,6 +95,14 @@ class StatisticsViewModel(
             val targetPerDay = settingsRepository.targetPagesPerDay.first()
             recompute(targetPerDay, today)
         }
+    }
+
+    /**
+     * Triggers a stats refresh. Call this when reading events have been modified
+     * externally (e.g., by TodayProgressViewModel).
+     */
+    fun refreshStats() {
+        _refreshTrigger.value = (_refreshTrigger.value + 1) % 1000
     }
 
     /** Clears state to initial zeros. Call when the stats sheet is dismissed. */

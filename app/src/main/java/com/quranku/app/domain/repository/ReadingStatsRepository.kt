@@ -55,6 +55,22 @@ interface ReadingStatsRepository {
     /** Returns all persisted [ReadingEvent]s in insertion order. */
     suspend fun allEvents(): List<ReadingEvent>
 
+    /**
+     * Adjusts the daily progress by a delta.
+     *
+     * [delta] can be positive (increase) or negative (decrease).
+     * If [delta] is 0, this is a no-op.
+     *
+     * For positive delta: records a new [ReadingEvent] with pagesRead = delta.
+     * For negative delta: removes recent reading events in reverse chronological order
+     * until the total removed matches abs(delta).
+     *
+     * Dates are applied as LocalDate.now() (current device-local day).
+     *
+     * Returns the new daily total after adjustment.
+     */
+    suspend fun adjustDailyProgress(delta: Int, date: LocalDate = LocalDate.now()): Int
+
     companion object {
 
         /**

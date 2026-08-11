@@ -58,4 +58,48 @@ class ReadingStatsRepositoryImpl(
      */
     override suspend fun allEvents(): List<ReadingEvent> =
         dao.getAllEvents().map { it.toDomain() }
+
+    /**
+     * Adjusts the daily progress by [delta].
+     *
+     * For positive delta: records a new [ReadingEvent] with pagesRead = delta.
+     * For negative delta: removes recent reading events in reverse chronological order
+     * (highest id first) until the total removed matches abs(delta).
+     *
+     * Returns the new daily total after adjustment.
+     *
+     * Requirements: 3.8, 12.7
+     */
+    override suspend fun adjustDailyProgress(delta: Int, date: LocalDate): Int {
+        if (delta == 0) {
+            // No-op; return current daily total
+            val stats = statsFor(date)
+            return stats.daily
+        }
+
+        if (delta > 0) {
+            // Simple case: record a new forward event
+            recordReadingEvent(delta, date)
+        } else {
+            // Negative delta: remove events from the end until we've removed abs(delta) pages
+            val toRemove = kotlin.math.abs(delta)
+            var removed = 0
+            val allEvents = dao.getAllEvents().sortedByDescending { it.id }
+            
+            for (event in allEvents) {
+                if (removed >= toRemove) break
+                val eventDate = LocalDate.parse(event.date)
+                // Only remove events from the specified date
+                if (eventDate == date) {
+                    val eventPages = event.pagesRead
+                    dao.deleteEvent(event.id)
+                    removed += eventPages
+                }
+            }
+        }
+
+        // Return the new daily total
+        val newStats = statsFor(date)
+        return newStats.daily
+    }
 }
