@@ -2,6 +2,7 @@ package com.quranku.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,15 +75,11 @@ fun HelpScreen(
                 content = stringResource(R.string.help_getting_started_content)
             )
 
-            HorizontalDivider()
-
             // ── Reading ───────────────────────────────────────────────────
             HelpSection(
                 title = stringResource(R.string.help_section_reading),
                 content = stringResource(R.string.help_reading_content)
             )
-
-            HorizontalDivider()
 
             // ── Bookmarks ─────────────────────────────────────────────────
             HelpSection(
@@ -91,23 +87,17 @@ fun HelpScreen(
                 content = stringResource(R.string.help_bookmarks_content)
             )
 
-            HorizontalDivider()
-
             // ── Audio ─────────────────────────────────────────────────────
             HelpSection(
                 title = stringResource(R.string.help_section_audio),
                 content = stringResource(R.string.help_audio_content)
             )
 
-            HorizontalDivider()
-
             // ── Search ────────────────────────────────────────────────────
             HelpSection(
                 title = stringResource(R.string.help_section_search),
                 content = stringResource(R.string.help_search_content)
             )
-
-            HorizontalDivider()
 
             // ── Sync ──────────────────────────────────────────────────────
             HelpSection(
@@ -122,6 +112,9 @@ fun HelpScreen(
 
 /**
  * A single help section with a title and body content.
+ *
+ * Lines starting with "• " are rendered with a hanging indent so that
+ * overflow text aligns under the text, not under the bullet.
  */
 @Composable
 private fun HelpSection(
@@ -139,10 +132,30 @@ private fun HelpSection(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
-        Text(
-            text = content,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            content.split("\n").forEach { line ->
+                if (line.startsWith("• ")) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "• ",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = line.removePrefix("• "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
     }
 }
