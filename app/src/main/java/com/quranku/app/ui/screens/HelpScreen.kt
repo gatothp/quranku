@@ -1,5 +1,7 @@
 package com.quranku.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,9 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,7 +27,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,11 +44,11 @@ import com.quranku.app.R
  * Help screen — displays a guide on how to use the Quranku app.
  *
  * Organized in sections covering:
- * - Getting Started
+ * - Opening Quran
  * - Reading
- * - Bookmarks
- * - Audio
- * - Search
+ * - Bookmarks vs Favorites
+ * - Settings
+ * - Tilawah Progress
  * - Sync
  *
  * Content is available in both English and Indonesian via string resources.
@@ -53,7 +67,7 @@ fun HelpScreen(
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Help,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.help_close_desc)
                         )
                     }
@@ -65,14 +79,14 @@ fun HelpScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ── Getting Started ───────────────────────────────────────────
+            // ── Opening Quran ─────────────────────────────────────────────
             HelpSection(
-                title = stringResource(R.string.help_section_getting_started),
-                content = stringResource(R.string.help_getting_started_content)
+                title = stringResource(R.string.help_section_opening_quran),
+                content = stringResource(R.string.help_opening_quran_content)
             )
 
             // ── Reading ───────────────────────────────────────────────────
@@ -81,22 +95,22 @@ fun HelpScreen(
                 content = stringResource(R.string.help_reading_content)
             )
 
-            // ── Bookmarks ─────────────────────────────────────────────────
+            // ── Bookmarks vs Favorites ────────────────────────────────────
             HelpSection(
                 title = stringResource(R.string.help_section_bookmarks),
                 content = stringResource(R.string.help_bookmarks_content)
             )
 
-            // ── Audio ─────────────────────────────────────────────────────
+            // ── Settings ──────────────────────────────────────────────────
             HelpSection(
-                title = stringResource(R.string.help_section_audio),
-                content = stringResource(R.string.help_audio_content)
+                title = stringResource(R.string.help_section_settings),
+                content = stringResource(R.string.help_settings_content)
             )
 
-            // ── Search ────────────────────────────────────────────────────
+            // ── Tilawah Progress ──────────────────────────────────────────
             HelpSection(
-                title = stringResource(R.string.help_section_search),
-                content = stringResource(R.string.help_search_content)
+                title = stringResource(R.string.help_section_tilawah_progress),
+                content = stringResource(R.string.help_tilawah_progress_content)
             )
 
             // ── Sync ──────────────────────────────────────────────────────
@@ -111,7 +125,7 @@ fun HelpScreen(
 }
 
 /**
- * A single help section with a title and body content.
+ * A collapsible help section with dark green title and interactive expand/collapse.
  *
  * Lines starting with "• " are rendered with a hanging indent so that
  * overflow text aligns under the text, not under the bullet.
@@ -122,38 +136,109 @@ private fun HelpSection(
     content: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    var isExpanded by remember { mutableStateOf(false) }
+    // Dark green for light mode, light green for dark mode
+    val titleColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        Color(0xFF81C784) // Light Green for dark mode
+    }
+
+    Card(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            content.split("\n").forEach { line ->
-                if (line.startsWith("• ")) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "• ",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = line.removePrefix("• "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
+        Column(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            // Title Row (clickable)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isExpanded = !isExpanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = titleColor
+                )
+            }
+
+            // Content (collapsible)
+            if (isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    content.split("\n").forEach { line ->
+                        when {
+                            line.trim().isEmpty() -> {
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            line.startsWith("• ") -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = titleColor.copy(alpha = 0.7f),
+                                    )
+                                    Text(
+                                        text = line.removePrefix("• "),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            line.startsWith("  —") || line.startsWith("  -") -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "—",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = titleColor.copy(alpha = 0.5f),
+                                    )
+                                    Text(
+                                        text = line.trim().removePrefix("—").removePrefix("-").trim(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            else -> {
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
-                } else {
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
                 }
             }
         }

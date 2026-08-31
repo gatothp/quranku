@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -226,17 +227,24 @@ private fun SuratNumberBadge(
     number: Int,
     modifier: Modifier = Modifier
 ) {
+    // Green color matching Help/Settings/Bookmarks screens
+    val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        androidx.compose.ui.graphics.Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF81C784) // Light Green for dark mode
+    }
+    
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
+            .background(greenColor.copy(alpha = 0.15f))
     ) {
         Text(
             text = number.toString(),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = greenColor,
             textAlign = TextAlign.Center
         )
     }

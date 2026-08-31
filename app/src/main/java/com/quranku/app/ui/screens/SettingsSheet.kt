@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,13 @@ fun SettingsSheet(
         skipPartiallyExpanded = true,
     ),
 ) {
+    // Green color that matches Help screen
+    val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        androidx.compose.ui.graphics.Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF81C784) // Light Green for dark mode
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState       = sheetState,
@@ -110,6 +118,7 @@ fun SettingsSheet(
             AppLanguageDropdown(
                 appLanguage = appLanguage,
                 onAppLanguageChanged = onAppLanguageChanged,
+                greenColor = greenColor,
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -118,7 +127,7 @@ fun SettingsSheet(
             Text(
                 text = stringResource(R.string.settings_section_translation),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = greenColor,
                 modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
             )
 
@@ -133,6 +142,10 @@ fun SettingsSheet(
                 RadioButton(
                     selected = translationLanguage == "id",
                     onClick = { onTranslationLanguageChanged("id") },
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                        selectedColor = greenColor,
+                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 Text(
                     text = stringResource(R.string.settings_translation_indonesian),
@@ -152,6 +165,10 @@ fun SettingsSheet(
                 RadioButton(
                     selected = translationLanguage == "en",
                     onClick = { onTranslationLanguageChanged("en") },
+                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                        selectedColor = greenColor,
+                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 Text(
                     text = stringResource(R.string.settings_translation_english),
@@ -166,7 +183,7 @@ fun SettingsSheet(
             Text(
                 text = stringResource(R.string.settings_section_appearance),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = greenColor,
                 modifier = Modifier.padding(bottom = 0.dp, top = 4.dp),
             )
 
@@ -181,6 +198,11 @@ fun SettingsSheet(
                 Checkbox(
                     checked = darkModeEnabled,
                     onCheckedChange = onDarkModeChanged,
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(
+                        checkedColor = greenColor,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        checkmarkColor = MaterialTheme.colorScheme.surface,
+                    ),
                 )
                 Text(
                     text = stringResource(R.string.settings_dark_mode),
@@ -195,7 +217,7 @@ fun SettingsSheet(
             Text(
                 text = stringResource(R.string.settings_section_font_size),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = greenColor,
                 modifier = Modifier.padding(bottom = 4.dp, top = 4.dp),
             )
 
@@ -205,6 +227,7 @@ fun SettingsSheet(
                 value = arabicFontSize,
                 onValueChange = onArabicFontSizeChanged,
                 isArabic = true,
+                greenColor = greenColor,
             )
 
             // Translation text font size
@@ -213,6 +236,7 @@ fun SettingsSheet(
                 value = translationFontSize,
                 onValueChange = onTranslationFontSizeChanged,
                 isArabic = false,
+                greenColor = greenColor,
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -221,13 +245,14 @@ fun SettingsSheet(
             Text(
                 text = stringResource(R.string.settings_section_audio),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = greenColor,
                 modifier = Modifier.padding(bottom = 4.dp, top = 4.dp),
             )
 
             ReciterDropdown(
                 reciterKey = reciterKey,
                 onReciterKeyChanged = onReciterKeyChanged,
+                greenColor = greenColor,
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -236,7 +261,7 @@ fun SettingsSheet(
             Text(
                 text = stringResource(R.string.settings_section_tilawah_progress),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = greenColor,
                 modifier = Modifier.padding(bottom = 8.dp, top = 4.dp),
             )
 
@@ -297,6 +322,7 @@ private fun FontSizeSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     isArabic: Boolean,
+    greenColor: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -327,7 +353,6 @@ private fun FontSizeSlider(
         }
 
         // Continuous slider — no steps, slim track + small circle thumb
-        val primaryColor = MaterialTheme.colorScheme.primary
         val trackColor   = MaterialTheme.colorScheme.surfaceVariant
         Slider(
             value = value,
@@ -335,8 +360,8 @@ private fun FontSizeSlider(
             valueRange = FONT_SIZE_MIN..FONT_SIZE_MAX,
             steps = 0,
             colors = SliderDefaults.colors(
-                thumbColor        = primaryColor,
-                activeTrackColor  = primaryColor,
+                thumbColor        = greenColor,
+                activeTrackColor  = greenColor,
                 inactiveTrackColor = trackColor,
             ),
             thumb = {
@@ -344,7 +369,7 @@ private fun FontSizeSlider(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .background(color = primaryColor, shape = CircleShape)
+                        .background(color = greenColor, shape = CircleShape)
                 )
             },
             track = { sliderState ->
@@ -367,7 +392,7 @@ private fun FontSizeSlider(
                         modifier = Modifier
                             .fillMaxWidth(fraction.coerceIn(0f, 1f))
                             .fillMaxHeight()
-                            .background(color = primaryColor, shape = RoundedCornerShape(50))
+                            .background(color = greenColor, shape = RoundedCornerShape(50))
                     )
                 }
             },
@@ -389,6 +414,7 @@ private fun FontSizeSlider(
 private fun AppLanguageDropdown(
     appLanguage: AppLanguage,
     onAppLanguageChanged: (AppLanguage) -> Unit,
+    greenColor: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -449,6 +475,7 @@ private fun AppLanguageDropdown(
 private fun ReciterDropdown(
     reciterKey: String,
     onReciterKeyChanged: (String) -> Unit,
+    greenColor: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
 ) {
     val selectedReciter = ReciterOption.entries.firstOrNull { it.urlKey == reciterKey }

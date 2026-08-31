@@ -228,18 +228,26 @@
     <string name="help_title">Bantuan</string>
     <string name="help_close_desc">Tutup bantuan</string>
     <string name="help_section_getting_started">Memulai</string>
-    <string name="help_section_reading">Membaca</string>
-    <string name="help_section_bookmarks">Bookmark</string>
-    <string name="help_section_audio">Audio</string>
-    <string name="help_section_search">Pencarian</string>
-    <string name="help_section_sync">Sinkronisasi</string>
+    <string name="help_section_opening_quran">Membuka Quran</string>
+    <string name="help_section_reading">Di Halaman Al Quran</string>
+    <string name="help_section_bookmarks">Bookmark vs Favorit</string>
+    <string name="help_section_settings">Pengaturan</string>
+    <string name="help_section_tilawah_progress">Progres Tilawah</string>
+    <string name="help_section_sync">Sync Tilawah</string>
     
-    <string name="help_getting_started_content">Selamat datang di Quranku! Aplikasi ini membantu Anda membaca dan memahami Al-Quran.\n\nUntuk mulai membaca, ketuk kartu hijau \"Lanjut baca\" di layar utama, atau gunakan tombol \"Ke\" untuk navigasi ke halaman, surat, atau ayat tertentu.</string>
-    <string name="help_reading_content">• Geser kiri atau kanan untuk membalik halaman\n• Ketuk halaman untuk menampilkan/menyembunyikan bar atas\n• Ketuk ikon terjemahan untuk melihat terjemahan Indonesia atau Inggris\n• Tekan lama ayat untuk menyalin, membagikan, atau mendengar audio\n• Gunakan ikon rotasi untuk beralih antara potret dan lanskap</string>
-    <string name="help_bookmarks_content">• Bookmark tilawah: melacak progres bacaan harian Anda (ikon hijau)\n• Bookmark pengguna: simpan hingga 4 halaman penting (ikon bintang)\n• Ketuk ikon bookmark di pembaca untuk mengatur atau memindahkan bookmark\n• Akses semua bookmark dari layar utama</string>
-    <string name="help_audio_content">• Tekan lama ayat untuk memutar audio ayat tersebut\n• Ketuk ikon audio di bar atas untuk memutar rentang ayat\n• Pilih qari pilihan Anda di Pengaturan\n• File audio diunduh secara otomatis</string>
-    <string name="help_search_content">• Cari terjemahan Indonesia dari layar utama\n• Masukkan kata atau frasa apa pun (1-200 karakter)\n• Hasil menampilkan hingga 50 ayat yang cocok\n• Ketuk hasil untuk melihat ayat lengkap dan terjemahan</string>
-    <string name="help_sync_content">• Masuk dengan Google untuk menyinkronkan bookmark dan favorit Anda di semua perangkat\n• Ketuk ikon akun untuk masuk\n• Progres bacaan Anda tersinkron otomatis saat masuk\n• Data disimpan dengan aman di akun Google Anda</string>
+    <string name="help_getting_started_content">Selamat menggunakan Quranku. Aplikasi ini mempermudah Anda dalam membaca dan memahami Al Quran.\n\nPanduan berikut dimulai dari dashboard untuk membantu Anda menggunakan fitur-fitur aplikasi.</string>
+    
+    <string name="help_opening_quran_content">Halaman Al Quran dapat dibaca melalui:\n\n• Tombol \"Lanjut baca\" untuk membaca halaman terakhir\n• Tombol \"Terakhir\" untuk membaca beberapa halaman terakhir yang dibaca\n• Tombol \"Buka\" untuk menuju halaman atau surat dan ayat tertentu\n• Tombol \"Cari\" untuk mencari kata dalam terjemahan Al Quran\n• Tombol \"Bookmark\" untuk membuka halaman yang disimpan\n• Tombol \"Favorit\" untuk membuka halaman dimana ayat tersimpan\n• Tombol \"Juz\" untuk membuka juz atau surat tertentu</string>
+    
+    <string name="help_reading_content">• Memutar audio tilawah\n• Menentukan bookmark\n• Menampilkan terjemahan\n• Membuat tampilan dalam landscape\n• Klik lama di ayat untuk:\n  — Memutar audio ayat\n  — Menampilkan terjemahan ayat\n  — Menyimpan ayat favorit\n  — Prompting ChatGPT untuk tafsir</string>
+    
+    <string name="help_bookmarks_content">Bookmark:\n• Digunakan untuk menyimpan halaman yang dibaca\n• Bookmark \"Tilawah\" digunakan sebagai acuan dalam menghitung progres tilawah\n• Pengguna dapat menyimpan beberapa bookmark\n\nFavorit:\n• Digunakan untuk menyimpan ayat yang penting\n• Pengguna dapat menyimpan beberapa favorit</string>
+    
+    <string name="help_settings_content">• Bahasa dari tampilan aplikasi\n• Terjemahan Al Quran\n• Tampilan interface gelap atau terang\n• Ukuran huruf Arab dan terjemahannya\n• Audio pembaca Al Quran\n• Target jumlah halaman per hari yang digunakan untuk menghitung progres tilawah\n• Progres tilawah hari ini dapat diatur jika tidak sesuai</string>
+    
+    <string name="help_tilawah_progress_content">• Progres tilawah mencatat jumlah halaman yang dibaca setiap hari\n• Tilawah harian berakhir jam 23:59\n• Tilawah pekanan berakhir setiap tanggal 7, 14, 21, 28 dan akhir bulan masehi\n• Tilawah bulanan berakhir pada akhir bulan masehi</string>
+    
+    <string name="help_sync_content">Quranku dapat menyimpan posisi tilawah Anda apabila menggunakan lebih dari satu device.\n\nYang disimpan:\n• Halaman terakhir yang dibaca\n• Bookmark\n• Favorit\n• Progres tilawah\n\nUntuk mengaktifkan sync, login dengan akun Google dengan menekan ikon profil di kanan atas.</string>
 
     <!-- ── ViewModel Messages ────────────────────────────────────────────── -->
     <string name="search_msg_enter_text">Masukkan teks untuk mencari.</string>

@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -277,6 +278,13 @@ fun BookmarkChecklistSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = rememberCoroutineScope()
 
+    // Green color matching Help/Settings screens
+    val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        Color(0xFF81C784) // Light Green for dark mode
+    }
+
     // Track which bookmarks are "set" for this page
     val bookmarksOnPage = remember(page, bookmarks) {
         bookmarks.filter { it.page == page }.toSet()
@@ -338,13 +346,18 @@ fun BookmarkChecklistSheet(
                     ) {
                         androidx.compose.material3.Checkbox(
                             checked = isOnPage,
-                            onCheckedChange = { if (!isOnPage) toggleBookmark(entry) }
+                            onCheckedChange = { if (!isOnPage) toggleBookmark(entry) },
+                            colors = androidx.compose.material3.CheckboxDefaults.colors(
+                                checkedColor = greenColor,
+                                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                checkmarkColor = MaterialTheme.colorScheme.surface,
+                            ),
                         )
                         Icon(
                             imageVector = icon,
                             contentDescription = iconDesc,
                             modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = greenColor
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -447,6 +460,13 @@ fun BookmarksListScreen(
                 // Tilawah row — always index 0 → light grey band
                 item {
                     uiState.tilawah?.let { tilawah ->
+                        // Green color matching Help/Settings screens
+                        val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+                            Color(0xFF1B5E20) // Dark Green for light mode
+                        } else {
+                            Color(0xFF81C784) // Light Green for dark mode
+                        }
+                        
                         Column(modifier = Modifier.fillMaxWidth()) {
                             BookmarkListRow(
                                 entry = tilawah,
@@ -470,9 +490,12 @@ fun BookmarksListScreen(
                                         imageVector = Icons.Default.BookmarkAdd,
                                         contentDescription = null,
                                         modifier = Modifier.padding(end = 8.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = greenColor
                                     )
-                                    Text(stringResource(R.string.bookmark_add_button))
+                                    Text(
+                                        text = stringResource(R.string.bookmark_add_button),
+                                        color = greenColor
+                                    )
                                 }
                             }
                         }
@@ -521,6 +544,13 @@ private fun BookmarkListRow(
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
 
+    // Green color matching Help/Settings screens
+    val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        Color(0xFF81C784) // Light Green for dark mode
+    }
+
     val (icon, secondaryText) = when (entry.type) {
         BookmarkType.TILAWAH -> Pair(
             Icons.Filled.AutoStories,
@@ -550,7 +580,7 @@ private fun BookmarkListRow(
             Icon(
                 imageVector = icon,
                 contentDescription = iconDesc,
-                tint = MaterialTheme.colorScheme.primary
+                tint = greenColor
             )
         },
         trailingContent = {

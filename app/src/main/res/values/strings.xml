@@ -21,7 +21,7 @@
     <string name="settings_reciter_label">Reciter</string>
     <string name="settings_section_tilawah_progress">Tilawah Progress</string>
     <string name="settings_target_pages_per_day">Target pages per day</string>
-    <string name="settings_today_progress">Today\'s progress</string>
+    <string name="settings_today_progress">Today progress</string>
 
     <!-- ── Common actions ───────────────────────────────────────────────── -->
     <string name="action_retry">Retry</string>
@@ -30,12 +30,12 @@
     <string name="action_add_to_favorites">Add to favorites</string>
 
     <!-- ── ReaderScreen ─────────────────────────────────────────────────── -->
-    <string name="reader_last_page">You\'re on the last page.</string>
-    <string name="reader_first_page">You\'re on the first page.</string>
-    <string name="reader_load_error">Couldn\'t load page %1$d</string>
+    <string name="reader_last_page">You are on the last page.</string>
+    <string name="reader_first_page">You are on the first page.</string>
+    <string name="reader_load_error">Could not load page %1$d</string>
     <string name="favorite_save_error">Could not save favorite. Please try again.</string>
     <string name="reader_default_title">Quran</string>
-    <string name="reader_subtitle_page_juz">Page %1$d, Juz\' %2$d</string>
+    <string name="reader_subtitle_page_juz">Page %1$d, Juz %2$d</string>
     <string name="reader_stop_recitation">Stop recitation</string>
     <string name="reader_play_recitation">Play recitation</string>
     <string name="bookmark_set_desc">Bookmark set</string>
@@ -86,7 +86,7 @@
     <string name="bookmark_tilawah_desc">Tilawah bookmark</string>
     <string name="bookmark_user_desc">User bookmark</string>
     <string name="bookmark_page_label">Page %1$d</string>
-    <string name="bookmark_limit_reached_message">You\'ve reached the maximum of %1$d bookmarks.</string>
+    <string name="bookmark_limit_reached_message">You have reached the maximum of %1$d bookmarks.</string>
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_close_desc">Close bookmarks</string>
     <string name="bookmark_add_button">Add Bookmark</string>
@@ -219,24 +219,32 @@
     <string name="help_title">Help</string>
     <string name="help_close_desc">Close help</string>
     <string name="help_section_getting_started">Getting Started</string>
-    <string name="help_section_reading">Reading</string>
-    <string name="help_section_bookmarks">Bookmarks</string>
-    <string name="help_section_audio">Audio</string>
-    <string name="help_section_search">Search</string>
-    <string name="help_section_sync">Sync</string>
+    <string name="help_section_opening_quran">Opening Quran</string>
+    <string name="help_section_reading">Reading the Quran</string>
+    <string name="help_section_bookmarks">Bookmarks vs Favorites</string>
+    <string name="help_section_settings">Settings</string>
+    <string name="help_section_tilawah_progress">Tilawah Progress</string>
+    <string name="help_section_sync">Tilawah Sync</string>
     
-    <string name="help_getting_started_content">Welcome to Quranku! This app helps you read and understand the Quran.\n\nTo start reading, tap the green \"Continue reading\" card on the home screen, or use the \"Go To\" button to navigate to a specific page, surat, or ayat.</string>
-    <string name="help_reading_content">• Swipe left or right to turn pages\n• Tap the page to show/hide the top bar\n• Tap the translation icon to view Indonesian or English translation\n• Long-press an ayat to copy, share, or listen to audio\n• Use the rotation icon to switch between portrait and landscape</string>
-    <string name="help_bookmarks_content">• Tilawah bookmark: tracks your daily reading progress (green icon)\n• User bookmarks: save up to 4 important pages (star icon)\n• Tap the bookmark icon in the reader to set or move bookmarks\n• Access all bookmarks from the home screen</string>
-    <string name="help_audio_content">• Long-press an ayat to play audio for that ayat\n• Tap the audio icon in the top bar to play a range of ayats\n• Choose your preferred reciter in Settings\n• Audio files are downloaded automatically</string>
-    <string name="help_search_content">• Search the Indonesian translation from the home screen\n• Enter any word or phrase (1-200 characters)\n• Results show up to 50 matching ayats\n• Tap a result to view the full ayat and translation</string>
-    <string name="help_sync_content">• Sign in with Google to sync your bookmarks and favorites across devices\n• Tap the account icon to sign in\n• Your reading progress syncs automatically when signed in\n• Data is stored securely in your Google account</string>
+    <string name="help_getting_started_content">Welcome to Quranku! This app helps you read and understand the Quran.\n\nThe following guide starts from the dashboard to help you use the app features.</string>
+    
+    <string name="help_opening_quran_content">Quran pages can be accessed through:\n\n• \"Continue reading\" button to read the last page\n• \"Last Read\" button to view recently read pages\n• \"Go To\" button to navigate to a specific page, surat, or ayat\n• \"Search\" button to search words in the Quran translation\n• \"Bookmarks\" button to open saved pages\n• \"Favorites\" button to open pages with saved ayats\n• \"Juz\" button to open a specific juz or surat</string>
+    
+    <string name="help_reading_content">• Play tilawah audio\n• Set bookmarks\n• View translation\n• Switch to landscape mode\n• Long-press on an ayat to:\n  — Play ayat audio\n  — View ayat translation\n  — Save ayat to favorites\n  — Prompt ChatGPT for tafsir</string>
+    
+    <string name="help_bookmarks_content">Bookmarks:\n• Used to save pages being read\n• \"Tilawah\" bookmark is used as reference for calculating tilawah progress\n• Users can save multiple bookmarks\n\nFavorites:\n• Used to save important ayats\n• Users can save multiple favorites</string>
+    
+    <string name="help_settings_content">• App display language\n• Quran translation\n• Dark or light interface theme\n• Arabic and translation font size\n• Quran audio reciter\n• Target pages per day for tilawah progress calculation\n• Current day tilawah progress can be adjusted if needed</string>
+    
+    <string name="help_tilawah_progress_content">• Tilawah progress records the number of pages read each day\n• Daily tilawah ends at 23:59\n• Weekly tilawah ends on the 7th, 14th, 21st, 28th, and end of the Gregorian month\n• Monthly tilawah ends at the end of the Gregorian month</string>
+    
+    <string name="help_sync_content">Quranku can save your tilawah position when using more than one device.\n\nWhat is saved:\n• Last read page\n• Bookmarks\n• Favorites\n• Tilawah progress\n\nTo enable sync, sign in with your Google account by tapping the profile icon at the top right.</string>
 
     <!-- ── ViewModel Messages ────────────────────────────────────────────── -->
     <string name="search_msg_enter_text">Enter some text to search.</string>
     <string name="search_msg_truncated">Showing first 50 of many matches — refine your search.</string>
     <string name="search_msg_no_results">No ayat matched \u201c%1$s\u201d. Try different words.</string>
-    <string name="bookmark_msg_limit_reached">You\'ve reached the maximum of %1$d bookmarks.</string>
+    <string name="bookmark_msg_limit_reached">You have reached the maximum of %1$d bookmarks.</string>
 
     <!--
         Firebase Google Sign-In Web Client ID.

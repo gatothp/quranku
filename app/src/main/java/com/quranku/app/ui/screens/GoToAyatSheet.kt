@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +70,13 @@ fun GoToAyatSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
     val focusManager = LocalFocusManager.current
+
+    // Green color matching Help/Settings/Bookmarks screens
+    val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        androidx.compose.ui.graphics.Color(0xFF1B5E20) // Dark Green for light mode
+    } else {
+        androidx.compose.ui.graphics.Color(0xFF81C784) // Light Green for dark mode
+    }
 
     // ── Localized strings resolved up-front for use inside non-@Composable
     // lambdas (onValueChange, KeyboardActions, onClick) ───────────────────
@@ -290,31 +298,42 @@ fun GoToAyatSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment     = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismissRequest) {
+                TextButton(
+                    onClick = onDismissRequest,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = greenColor
+                    )
+                ) {
                     Text(stringResource(R.string.bookmark_action_cancel))
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Button(onClick = {
-                    focusManager.clearFocus()
-                    val surat = suratInput.toIntOrNull()
-                    val ayat = ayatInput.toIntOrNull()
-                    // Validate ayat doesn't exceed max for this surat
-                    if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
-                        val max = maxAyatForSurat(surat)
-                        if (ayat > max) {
-                            errorMsg = ayatExceedsMaxTemplate.format(surat, max)
-                            return@Button
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        val surat = suratInput.toIntOrNull()
+                        val ayat = ayatInput.toIntOrNull()
+                        // Validate ayat doesn't exceed max for this surat
+                        if (surat != null && surat in 1..114 && ayat != null && ayat >= 1) {
+                            val max = maxAyatForSurat(surat)
+                            if (ayat > max) {
+                                errorMsg = ayatExceedsMaxTemplate.format(surat, max)
+                                return@Button
+                            }
                         }
-                    }
-                    val page = pageInput.toIntOrNull()
-                    if (page != null && page in 1..604) {
-                        onGoToPage(page)
-                    } else {
-                        errorMsg = invalidInputMsg
-                    }
-                }) {
+                        val page = pageInput.toIntOrNull()
+                        if (page != null && page in 1..604) {
+                            onGoToPage(page)
+                        } else {
+                            errorMsg = invalidInputMsg
+                        }
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = greenColor,
+                        contentColor = androidx.compose.ui.graphics.Color.White
+                    )
+                ) {
                     Text(stringResource(R.string.goto_action_go))
                 }
             }
