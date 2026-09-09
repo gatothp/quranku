@@ -6,8 +6,8 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
 import com.quranku.app.domain.model.FavoriteEntry
-import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.SyncStatus
+import com.quranku.app.domain.model.SyncedReadingStats
 import com.quranku.app.domain.repository.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,30 +96,25 @@ class FirestoreSyncRepositoryImpl(
         }
     }
 
-    override suspend fun uploadReadingEvents(uid: String, events: List<ReadingEvent>) {
-        if (events.isEmpty()) {
-            Log.d(TAG, "uploadReadingEvents: skipped — no events")
-            return
-        }
-        // Aggregate by date — store one document per date with the total pages.
-        // This is idempotent: re-uploading the same data produces the same documents.
-        val byDate = events.groupBy { it.date }
-            .mapValues { (_, evts) -> evts.sumOf { it.pagesRead } }
-        Log.d(TAG, "uploadReadingEvents: uploading ${byDate.size} date-totals: $byDate")
+    override suspend fun uploadReadingStats(uid: String, stats: SyncedReadingStats) {
+        _syncStatus.value = SyncStatus.SYNCING
+        Log.d(TAG, "uploadReadingStats: START uploading stats for ${stats.referenceDate}: daily=${stats.daily}, weekly=${stats.weekly}, monthly=${stats.monthly}")
         try {
-            val col = db.collection("users").document(uid).collection("reading_events")
-            val batch = db.batch()
-            byDate.forEach { (date, total) ->
-                // Document ID = the date string. One doc per day, always replaced with the total.
-                batch.set(col.document(date.toString()), mapOf(
-                    "pagesRead" to total,
-                    "date"      to date.toString(),
-                ))
-            }
-            batch.commit().await()
-            Log.d(TAG, "uploadReadingEvents: upload success")
+            // Store a single document with the aggregated stats
+            db.collection("users").document(uid)
+                .collection("reading_stats").document("current")
+                .set(mapOf(
+                    "daily"         to stats.daily,
+                    "weekly"        to stats.weekly,
+                    "monthly"       to stats.monthly,
+                    "referenceDate" to stats.referenceDate.toString(),
+                    "updatedAt"     to stats.updatedAt,
+                )).await()
+            Log.d(TAG, "uploadReadingStats: SUCCESS - stats uploaded to Firestore")
+            _syncStatus.value = SyncStatus.SYNCED
         } catch (e: Exception) {
-            Log.e(TAG, "uploadReadingEvents: FAILED — ${e.message}", e)
+            Log.e(TAG, "uploadReadingStats: FAILED — ${e.message}", e)
+            _syncStatus.value = SyncStatus.ERROR
         }
     }
 
@@ -141,7 +136,7 @@ class FirestoreSyncRepositoryImpl(
         onBookmarks:     suspend (List<BookmarkEntry>) -> Unit,
         onFavorites:     suspend (List<FavoriteEntry>) -> Unit,
         onLastPage:      suspend (page: Int, updatedAt: Long) -> Unit,
-        onReadingEvents: suspend (List<ReadingEvent>) -> Unit,
+        onReadingStats:  suspend (SyncedReadingStats) -> Unit,
     ) {
         stopListening()
         _syncStatus.value = SyncStatus.SYNCING
@@ -203,42 +198,50 @@ class FirestoreSyncRepositoryImpl(
                 }
             }
 
-        // Reading events listener
-        val readingEventsListener = db.collection("users").document(uid)
-            .collection("reading_events")
+        // Reading stats listener
+        val readingStatsListener = db.collection("users").document(uid)
+            .collection("reading_stats").document("current")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e(TAG, "reading_events listener error: ${error.message}", error)
+                    Log.e(TAG, "reading_stats listener error: ${error.message}", error)
                     _syncStatus.value = SyncStatus.ERROR
                     return@addSnapshotListener
                 }
-                if (snapshot == null) {
-                    Log.w(TAG, "reading_events listener: null snapshot")
+                if (snapshot == null || !snapshot.exists()) {
+                    Log.w(TAG, "reading_stats listener: no stats document exists yet")
                     return@addSnapshotListener
                 }
-                Log.d(TAG, "reading_events listener fired: ${snapshot.documents.size} docs")
-                val events = snapshot.documents.mapNotNull { doc ->
-                    try {
-                        val pagesRead = doc.getLong("pagesRead")?.toInt() ?: return@mapNotNull null
-                        val date      = java.time.LocalDate.parse(doc.getString("date") ?: return@mapNotNull null)
-                        Log.d(TAG, "  parsed event: $pagesRead pages on $date")
-                        ReadingEvent(pagesRead = pagesRead, date = date)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "  failed to parse event doc ${doc.id}: ${e.message}")
-                        null
+                Log.d(TAG, "reading_stats listener fired: ${snapshot.data}")
+                try {
+                    val daily = snapshot.getLong("daily")?.toInt() ?: 0
+                    val weekly = snapshot.getLong("weekly")?.toInt() ?: 0
+                    val monthly = snapshot.getLong("monthly")?.toInt() ?: 0
+                    val referenceDate = java.time.LocalDate.parse(
+                        snapshot.getString("referenceDate") ?: return@addSnapshotListener
+                    )
+                    val updatedAt = snapshot.getLong("updatedAt") ?: 0L
+                    
+                    val stats = SyncedReadingStats(
+                        daily = daily,
+                        weekly = weekly,
+                        monthly = monthly,
+                        referenceDate = referenceDate,
+                        updatedAt = updatedAt
+                    )
+                    Log.d(TAG, "  parsed stats: $stats")
+                    appScope.launch(Dispatchers.IO) {
+                        onReadingStats(stats)
+                        _syncStatus.value = SyncStatus.SYNCED
                     }
-                }
-                Log.d(TAG, "reading_events listener: calling onReadingEvents with ${events.size} events")
-                appScope.launch(Dispatchers.IO) {
-                    onReadingEvents(events)
-                    _syncStatus.value = SyncStatus.SYNCED
+                } catch (e: Exception) {
+                    Log.e(TAG, "  failed to parse reading stats: ${e.message}")
                 }
             }
 
         listeners.add(bookmarkListener)
         listeners.add(favoriteListener)
         listeners.add(lastPageListener)
-        listeners.add(readingEventsListener)
+        listeners.add(readingStatsListener)
     }
 
     override fun stopListening() {
@@ -273,24 +276,38 @@ class FirestoreSyncRepositoryImpl(
         }
     }
 
-    override suspend fun fetchRemoteReadingEvents(uid: String): List<ReadingEvent> {
+    override suspend fun fetchRemoteReadingStats(uid: String): SyncedReadingStats? {
         return try {
+            // Force fetch from server, not cache
             val snapshot = db.collection("users").document(uid)
-                .collection("reading_events")
-                .get().await()
-            snapshot.documents.mapNotNull { doc ->
-                try {
-                    val pagesRead = doc.getLong("pagesRead")?.toInt() ?: return@mapNotNull null
-                    val date      = java.time.LocalDate.parse(doc.getString("date") ?: return@mapNotNull null)
-                    ReadingEvent(pagesRead = pagesRead, date = date)
-                } catch (e: Exception) {
-                    Log.e(TAG, "failed to parse reading event doc ${doc.id}: ${e.message}")
-                    null
-                }
+                .collection("reading_stats").document("current")
+                .get(com.google.firebase.firestore.Source.SERVER).await()
+            
+            if (!snapshot.exists()) {
+                Log.d(TAG, "fetchRemoteReadingStats: no stats document exists on server")
+                return null
             }
+            
+            val daily = snapshot.getLong("daily")?.toInt() ?: 0
+            val weekly = snapshot.getLong("weekly")?.toInt() ?: 0
+            val monthly = snapshot.getLong("monthly")?.toInt() ?: 0
+            val referenceDate = java.time.LocalDate.parse(
+                snapshot.getString("referenceDate") ?: return null
+            )
+            val updatedAt = snapshot.getLong("updatedAt") ?: 0L
+            
+            Log.d(TAG, "fetchRemoteReadingStats: got from server - daily=$daily, weekly=$weekly, monthly=$monthly, date=$referenceDate")
+            
+            SyncedReadingStats(
+                daily = daily,
+                weekly = weekly,
+                monthly = monthly,
+                referenceDate = referenceDate,
+                updatedAt = updatedAt
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "fetchRemoteReadingEvents failed: ${e.message}", e)
-            emptyList()
+            Log.e(TAG, "fetchRemoteReadingStats failed: ${e.message}", e)
+            null
         }
     }
 

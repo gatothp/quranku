@@ -103,7 +103,10 @@ class QurankulApplication : Application() {
      * Requirements: 3.8, 12.2, 12.7
      */
     val readingStatsRepository: ReadingStatsRepository by lazy {
-        ReadingStatsRepositoryImpl(database.readingEventDao())
+        ReadingStatsRepositoryImpl(
+            eventDao = database.readingEventDao(),
+            syncedStatsDao = database.syncedStatsDao()
+        )
     }
 
     /**

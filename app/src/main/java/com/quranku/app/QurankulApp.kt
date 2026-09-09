@@ -298,16 +298,19 @@ fun QurankulApp() {
     LaunchedEffect(bookmarkUiState.bookmarks) {
         if (syncState.isSignedIn && !syncVm.isApplyingRemoteData()) {
             syncVm.triggerBookmarkSync()
+            // Also refresh stats because bookmark changes might have triggered reading events
+            // (only if NOT applying remote data to avoid overwriting synced stats)
+            statisticsVm.refreshStats()
         }
     }
 
-    // ── Sync: upload reading events whenever stats change (Tilawah advance) ──
+    // ── Sync: upload reading stats whenever stats change (Tilawah advance) ───
     // statsState updates immediately after recordReadingEvent(), making this
     // the most reliable trigger — it fires even if bookmarks didn't change.
     // Guard: skip if the change was caused by incoming remote data (avoid echo).
     LaunchedEffect(statsState.daily, statsState.monthly) {
         if (syncState.isSignedIn && !syncVm.isApplyingRemoteData()) {
-            syncVm.triggerReadingEventsSync()
+            syncVm.triggerReadingStatsSync()
         }
     }
 

@@ -49,6 +49,9 @@ interface ReadingStatsRepository {
     /**
      * Returns day/week/month totals as of [now] using the fixed period definitions
      * above.
+     * 
+     * If synced period totals exist for [now], returns those directly.
+     * Otherwise calculates from local events.
      */
     suspend fun statsFor(now: LocalDate): ReadingStats
 
@@ -70,6 +73,27 @@ interface ReadingStatsRepository {
      * Returns the new daily total after adjustment.
      */
     suspend fun adjustDailyProgress(delta: Int, date: LocalDate = LocalDate.now()): Int
+
+    /**
+     * Stores synced period totals from remote device.
+     * These override calculated values from events when present for the same date.
+     * 
+     * @param stats The reading statistics with daily/weekly/monthly totals
+     * @param referenceDate The date these stats apply to
+     */
+    suspend fun setSyncedStats(stats: ReadingStats, referenceDate: LocalDate)
+
+    /**
+     * Clears synced period totals for a given date.
+     * After clearing, statsFor() will calculate from events again.
+     */
+    suspend fun clearSyncedStats(referenceDate: LocalDate)
+
+    /**
+     * Clears all reading events for a specific date.
+     * Used when applying remote synced stats to prevent double-counting old local events.
+     */
+    suspend fun clearEventsForDate(date: LocalDate)
 
     companion object {
 

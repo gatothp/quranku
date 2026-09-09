@@ -8,6 +8,7 @@ import androidx.room.RoomDatabase
  *
  * Tables:
  *  - `reading_events`   — [ReadingEventEntity] records (reading statistics)
+ *  - `synced_stats`     — [SyncedStatsEntity] (synced aggregate statistics)
  *  - `tilawah_bookmark` — [TilawahBookmarkEntity] (exactly 1 row; mandatory)
  *  - `user_bookmarks`   — [UserBookmarkEntity] (0–4 rows; user-created)
  *  - `favorites`        — [FavoriteEntity] (unlimited)
@@ -22,24 +23,29 @@ import androidx.room.RoomDatabase
  *  - 5: replaced `page` column with `surat`+`ayat` in favorites table (ayat-level favorites)
  *  - 6: added `last_read` table for recent page tracking
  *  - 7: added `updated_at` column to tilawah_bookmark for sync conflict resolution
+ *  - 8: added `synced_stats` table for storing synced aggregate reading statistics
  *
  * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
 @Database(
     entities = [
         ReadingEventEntity::class,
+        SyncedStatsEntity::class,
         TilawahBookmarkEntity::class,
         UserBookmarkEntity::class,
         FavoriteEntity::class,
         LastReadEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     /** Provides access to the `reading_events` table. */
     abstract fun readingEventDao(): ReadingEventDao
+
+    /** Provides access to the `synced_stats` table. */
+    abstract fun syncedStatsDao(): SyncedStatsDao
 
     /** Provides access to the bookmark tables (tilawah + user). */
     abstract fun bookmarkDao(): BookmarkDao

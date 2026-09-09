@@ -2,8 +2,8 @@ package com.quranku.app.domain.repository
 
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.FavoriteEntry
-import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.SyncStatus
+import com.quranku.app.domain.model.SyncedReadingStats
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -50,10 +50,12 @@ interface SyncRepository {
     suspend fun uploadLastPage(uid: String, page: Int)
 
     /**
-     * Uploads all local reading events for [uid] to Firestore.
+     * Uploads current reading statistics (daily/weekly/monthly totals) for [uid] to Firestore.
      * Called after a new reading event is recorded (Tilawah bookmark moves forward).
+     * 
+     * @param stats The aggregated reading statistics with referenceDate
      */
-    suspend fun uploadReadingEvents(uid: String, events: List<ReadingEvent>)
+    suspend fun uploadReadingStats(uid: String, stats: SyncedReadingStats)
 
     /**
      * Starts Firestore snapshot listeners for [uid].
@@ -63,7 +65,7 @@ interface SyncRepository {
         onBookmarks:     suspend (List<BookmarkEntry>) -> Unit,
         onFavorites:     suspend (List<FavoriteEntry>) -> Unit,
         onLastPage:      suspend (page: Int, updatedAt: Long) -> Unit,
-        onReadingEvents: suspend (List<ReadingEvent>) -> Unit,
+        onReadingStats:  suspend (SyncedReadingStats) -> Unit,
     )
 
     /** Stops all active Firestore listeners. Call on sign-out. */
@@ -84,11 +86,13 @@ interface SyncRepository {
     suspend fun fetchRemoteFavorites(uid: String): List<FavoriteEntry>
 
     /**
-     * Performs a one-time pull (fetch) of remote reading events from Firestore for [uid].
+     * Performs a one-time pull (fetch) of remote reading statistics from Firestore for [uid].
      * Used for initial sync when app resumes or user signs in.
      * Does not start listeners — call [startListening] separately.
+     * 
+     * @return SyncedReadingStats or null if no stats exist in Firestore
      */
-    suspend fun fetchRemoteReadingEvents(uid: String): List<ReadingEvent>
+    suspend fun fetchRemoteReadingStats(uid: String): SyncedReadingStats?
 
     /**
      * Performs a one-time pull (fetch) of remote last-read page from Firestore for [uid].

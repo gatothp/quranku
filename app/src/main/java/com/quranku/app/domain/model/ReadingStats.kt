@@ -23,3 +23,18 @@ data class ReadingStats(
     val weekly: Int,   // pages read in the current device-local week
     val monthly: Int   // pages read in the current device-local month
 )
+
+/**
+ * Reading statistics snapshot for cloud sync.
+ * Contains aggregated daily/weekly/monthly totals plus the reference date
+ * used to calculate them. This allows proper merging across devices:
+ * - Same date → replace with latest timestamp
+ * - Different date → keep local (local is more current)
+ */
+data class SyncedReadingStats(
+    val daily: Int,
+    val weekly: Int,
+    val monthly: Int,
+    val referenceDate: LocalDate,  // The date these stats were calculated for
+    val updatedAt: Long            // Server timestamp for conflict resolution
+)

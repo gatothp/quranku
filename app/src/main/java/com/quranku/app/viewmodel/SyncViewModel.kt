@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
 import com.quranku.app.domain.model.FavoriteEntry
-import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.SyncState
 import com.quranku.app.domain.model.SyncStatus
 import com.quranku.app.domain.repository.AuthRepository
@@ -48,8 +47,12 @@ class SyncViewModel(
     /** True once bookmarks have been uploaded at least once this session. */
     private var bookmarksUploadedOnce = false
 
-    /** Tracks the last uploaded reading events to prevent duplicate uploads. */
-    private var lastUploadedReadingEvents: List<ReadingEvent> = emptyList()
+    /** Tracks the timestamp of the last reading stats we received from Firestore,
+     *  so we don't re-upload stats we just received (avoid echo loop). */
+    private var lastRemoteStatsUpdatedAt: Long = 0L
+    
+    /** Tracks the last uploaded stats values to prevent duplicate uploads */
+    private var lastUploadedStats: com.quranku.app.domain.model.ReadingStats? = null
 
     /** Tracks the updatedAt of the last page we received from Firestore,
      *  so we don't re-upload a page we just received (avoid echo loop). */
@@ -122,7 +125,7 @@ class SyncViewModel(
      * remote state before listeners start.
      * 
      * Internally calls [applyRemoteBookmarks], [applyRemoteFavorites], 
-     * [applyRemoteReadingEvents], and [applyRemoteLastPage].
+     * [applyRemoteReadingStats], and [applyRemoteLastPage].
      * 
      * Guards: Only runs once per sign-in session to prevent redundant fetches.
      */
@@ -134,10 +137,9 @@ class SyncViewModel(
         Log.d(TAG, "performInitialPull: START for uid=$uid")
         try {
             // Fetch all remote data from Firestore via the sync repository's internal queries
-            // We'll add helper methods in SyncRepository to support this
             val bookmarks = syncRepository.fetchRemoteBookmarks(uid)
             val favorites = syncRepository.fetchRemoteFavorites(uid)
-            val events = syncRepository.fetchRemoteReadingEvents(uid)
+            val stats = syncRepository.fetchRemoteReadingStats(uid)
             val lastPage = syncRepository.fetchRemoteLastPage(uid)
 
             // Apply all remote data locally
@@ -145,7 +147,9 @@ class SyncViewModel(
             try {
                 applyRemoteBookmarks(bookmarks)
                 applyRemoteFavorites(favorites)
-                applyRemoteReadingEvents(events)
+                if (stats != null) {
+                    applyRemoteReadingStats(stats)
+                }
                 if (lastPage != null) {
                     applyRemoteLastPage(lastPage.first, lastPage.second)
                 }
@@ -213,34 +217,50 @@ class SyncViewModel(
     }
 
     /**
-     * Uploads all local reading events to Firestore.
-     * Called after a new reading event is recorded.
+     * Uploads current reading statistics (daily/weekly/monthly totals) to Firestore.
+     * Called after a new reading event is recorded (Tilawah bookmark moves forward).
      * 
      * Guards:
      * 1. Skips if currently applying remote data (prevent echo loop)
-     * 2. Skips if events haven't changed since last upload (prevent duplicates)
+     * 2. Skips if stats haven't changed since last upload (prevent duplicates)
      */
-    fun triggerReadingEventsSync() {
+    fun triggerReadingStatsSync() {
         if (applyingRemoteData) {
-            Log.d(TAG, "triggerReadingEventsSync: skipped — currently applying remote data")
+            Log.d(TAG, "triggerReadingStatsSync: skipped — currently applying remote data")
             return
         }
         val uid = _syncState.value.user?.uid ?: run {
-            Log.d(TAG, "triggerReadingEventsSync: skipped — not signed in")
+            Log.d(TAG, "triggerReadingStatsSync: skipped — not signed in")
             return
         }
         viewModelScope.launch {
-            val events = readingStatsRepository.allEvents()
+            val now = java.time.LocalDate.now()
+            val stats = readingStatsRepository.statsFor(now)
             
-            // Skip if events haven't changed since last upload (prevent duplicate)
-            if (events == lastUploadedReadingEvents) {
-                Log.d(TAG, "triggerReadingEventsSync: skipped — no changes since last upload")
+            // Guard: Skip if stats haven't changed since last upload
+            if (lastUploadedStats != null && 
+                stats.daily == lastUploadedStats!!.daily &&
+                stats.weekly == lastUploadedStats!!.weekly &&
+                stats.monthly == lastUploadedStats!!.monthly) {
+                Log.d(TAG, "triggerReadingStatsSync: skipped — stats unchanged since last upload")
                 return@launch
             }
             
-            Log.d(TAG, "triggerReadingEventsSync: uploading ${events.size} events — $events")
-            syncRepository.uploadReadingEvents(uid, events)
-            lastUploadedReadingEvents = events  // Track what we uploaded
+            val updatedAt = System.currentTimeMillis()
+            
+            val syncedStats = com.quranku.app.domain.model.SyncedReadingStats(
+                daily = stats.daily,
+                weekly = stats.weekly,
+                monthly = stats.monthly,
+                referenceDate = now,
+                updatedAt = updatedAt
+            )
+            
+            Log.d(TAG, "triggerReadingStatsSync: uploading stats for $now: daily=${stats.daily}, weekly=${stats.weekly}, monthly=${stats.monthly}")
+            syncRepository.uploadReadingStats(uid, syncedStats)
+            
+            // Remember what we uploaded to prevent duplicates
+            lastUploadedStats = stats
         }
     }
 
@@ -266,14 +286,16 @@ class SyncViewModel(
             try {
                 val bookmarks = syncRepository.fetchRemoteBookmarks(uid)
                 val favorites = syncRepository.fetchRemoteFavorites(uid)
-                val events = syncRepository.fetchRemoteReadingEvents(uid)
+                val stats = syncRepository.fetchRemoteReadingStats(uid)
                 val lastPage = syncRepository.fetchRemoteLastPage(uid)
 
                 applyingRemoteData = true
                 try {
                     applyRemoteBookmarks(bookmarks)
                     applyRemoteFavorites(favorites)
-                    applyRemoteReadingEvents(events)
+                    if (stats != null) {
+                        applyRemoteReadingStats(stats)
+                    }
                     if (lastPage != null) {
                         applyRemoteLastPage(lastPage.first, lastPage.second)
                     }
@@ -305,8 +327,9 @@ class SyncViewModel(
             syncRepository.uploadFavorites(uid, favorites)
             favoritesUploadedOnce = true
 
-            val events = readingStatsRepository.allEvents()
-            syncRepository.uploadReadingEvents(uid, events)
+            // DON'T upload reading stats here - they were already uploaded if needed
+            // during performInitialPull's applyRemoteReadingStats or will be uploaded
+            // by triggerReadingStatsSync when local reading occurs
 
             val page = settingsRepository.lastPage.first()
             syncRepository.uploadLastPage(uid, page)
@@ -317,7 +340,7 @@ class SyncViewModel(
                 onBookmarks     = { remoteBookmarks -> applyRemoteBookmarks(remoteBookmarks) },
                 onFavorites     = { remoteFavorites -> applyRemoteFavorites(remoteFavorites) },
                 onLastPage      = { pg, updatedAt   -> applyRemoteLastPage(pg, updatedAt) },
-                onReadingEvents = { remoteEvents    -> applyRemoteReadingEvents(remoteEvents) },
+                onReadingStats  = { remoteStats     -> applyRemoteReadingStats(remoteStats) },
             )
         }
     }
@@ -337,47 +360,97 @@ class SyncViewModel(
     }
 
     /**
-     * Merges remote reading events into local Room.
-     * Uses date as the deduplication key — only inserts the delta between
-     * remote total and local total per date, so events are never double-counted.
+     * Applies remote reading statistics to local repository.
+     * Uses timestamp-based replacement strategy.
      * 
-     * Guard: Only processes if not in an echo-loop from our own upload.
+     * - If remote date is today: REPLACE local stats if remote is newer
+     * - If remote date is in the past: store for history, clear today's synced cache
+     * - If remote date is in the future: ignore (clock skew)
+     * 
+     * This ensures the device with the most recent reading always wins.
      */
-    private suspend fun applyRemoteReadingEvents(remoteEvents: List<ReadingEvent>) {
-        Log.d(TAG, "applyRemoteReadingEvents: START — received ${remoteEvents.size} remote date-totals")
-        if (remoteEvents.isEmpty()) {
-            Log.d(TAG, "applyRemoteReadingEvents: DONE (empty)")
+    private suspend fun applyRemoteReadingStats(remoteStats: com.quranku.app.domain.model.SyncedReadingStats) {
+        Log.d(TAG, "applyRemoteReadingStats: received stats for ${remoteStats.referenceDate}: daily=${remoteStats.daily}, weekly=${remoteStats.weekly}, monthly=${remoteStats.monthly}, updatedAt=${remoteStats.updatedAt}")
+        
+        // Guard: Skip if we just uploaded this timestamp (echo loop prevention)
+        if (remoteStats.updatedAt <= lastRemoteStatsUpdatedAt) {
+            Log.d(TAG, "  → skipped (already processed this timestamp)")
             return
         }
-
-        val localEvents = readingStatsRepository.allEvents()
-        // Sum all local events per date
-        val localByDate = localEvents.groupBy { it.date }
-            .mapValues { (_, e) -> e.sumOf { it.pagesRead } }
-
-        Log.d(TAG, "  local totals by date: $localByDate")
-
-        // remoteEvents already holds one entry per date (the authoritative total)
-        var insertedAny = false
-        for (remote in remoteEvents) {
-            val localTotal = localByDate[remote.date] ?: 0
-            val delta = remote.pagesRead - localTotal
-            Log.d(TAG, "  date=${remote.date} remote=${remote.pagesRead} local=$localTotal delta=$delta")
-            if (delta > 0) {
-                Log.d(TAG, "    → inserting delta $delta for ${remote.date}")
+        
+        val now = java.time.LocalDate.now()
+        
+        // Check if remote is for today
+        if (remoteStats.referenceDate == now) {
+            // Remote is for today - REPLACE local with remote
+            val localStats = readingStatsRepository.statsFor(now)
+            Log.d(TAG, "  local stats for $now: daily=${localStats.daily}, weekly=${localStats.weekly}, monthly=${localStats.monthly}")
+            
+            // Replacement strategy: remote always wins (it has the latest state from other device)
+            val replacementStats = com.quranku.app.domain.model.ReadingStats(
+                daily = remoteStats.daily,
+                weekly = remoteStats.weekly,
+                monthly = remoteStats.monthly
+            )
+            
+            Log.d(TAG, "  replacing local with remote: daily=${replacementStats.daily}, weekly=${replacementStats.weekly}, monthly=${replacementStats.monthly}")
+            
+            // Only store if different from current local
+            if (replacementStats.daily != localStats.daily || 
+                replacementStats.weekly != localStats.weekly || 
+                replacementStats.monthly != localStats.monthly) {
+                Log.d(TAG, "  → storing remote stats for $now")
                 applyingRemoteData = true
-                readingStatsRepository.recordReadingEvent(delta, remote.date)
-                insertedAny = true
+                try {
+                    // Store synced stats as the new baseline
+                    // DO NOT clear events - they're needed for weekly/monthly calculation!
+                    readingStatsRepository.setSyncedStats(replacementStats, now)
+                    lastRemoteStatsUpdatedAt = remoteStats.updatedAt
+                    
+                    // Also update lastUploadedStats to prevent immediate re-upload
+                    lastUploadedStats = replacementStats
+                    
+                    Log.d(TAG, "  → synced stats stored successfully")
+                } finally {
+                    kotlinx.coroutines.delay(300)
+                    applyingRemoteData = false
+                }
+            } else {
+                Log.d(TAG, "  → no change needed (already in sync)")
+                lastRemoteStatsUpdatedAt = remoteStats.updatedAt
+                
+                // Also update lastUploadedStats to prevent upload
+                lastUploadedStats = replacementStats
             }
-            // If delta <= 0: local is already equal or ahead — do nothing.
-            // (Local can be ahead when this device uploaded first and the listener
-            //  fires for its own write — delta=0 so nothing happens.)
+        } else if (remoteStats.referenceDate.isBefore(now)) {
+            // Remote is for yesterday or earlier
+            // Still store it in case user reviews history, but also clear today's old synced stats
+            Log.d(TAG, "  → remote is for past date (${remoteStats.referenceDate}), storing for history")
+            
+            applyingRemoteData = true
+            try {
+                val pastStats = com.quranku.app.domain.model.ReadingStats(
+                    daily = remoteStats.daily,
+                    weekly = remoteStats.weekly,
+                    monthly = remoteStats.monthly
+                )
+                readingStatsRepository.setSyncedStats(pastStats, remoteStats.referenceDate)
+                
+                // Also clear any stale synced stats for today to force fresh calculation
+                readingStatsRepository.clearSyncedStats(now)
+                
+                lastRemoteStatsUpdatedAt = remoteStats.updatedAt
+                Log.d(TAG, "  → past stats stored and today's cache cleared")
+            } finally {
+                kotlinx.coroutines.delay(300)
+                applyingRemoteData = false
+            }
+        } else {
+            // Remote is for future date - clock skew or timezone issue
+            Log.d(TAG, "  → skipped (remote is for future: ${remoteStats.referenceDate}, today is $now)")
         }
-        if (insertedAny) {
-            kotlinx.coroutines.delay(300)
-            applyingRemoteData = false
-        }
-        Log.d(TAG, "applyRemoteReadingEvents: DONE — inserted=$insertedAny")
+        
+        Log.d(TAG, "applyRemoteReadingStats: DONE")
     }
 
     /**

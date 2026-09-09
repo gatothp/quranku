@@ -61,6 +61,7 @@ class BookmarkRepositoryImpl(
     override suspend fun setTilawah(page: Int, name: String?): BookmarkEntry {
         val previous = dao.getTilawahBookmark()
         val previousPage = previous?.page
+        val isFirstMove = previous == null || previousPage == 1
 
         // Determine the name to store
         val resolvedName = if (previous != null && name == null) {
@@ -77,6 +78,7 @@ class BookmarkRepositoryImpl(
         }
 
         // Record a Reading_Event for forward advances, including wrap-around past page 604.
+        // BUT: Skip recording if this is the first move from page 1 (initial position setting)
         //
         // Wrap-around detection: if the new page is less than the previous page but the
         // gap backwards is more than half the Quran (300 pages), we treat this as the user
@@ -85,7 +87,8 @@ class BookmarkRepositoryImpl(
         //   Normal forward:   previousPage=300 → page=310  → +10 pages
         //   Wrap-around:      previousPage=598 → page=10   → (604-598)+10 = 16 pages
         //   Backward (review): previousPage=300 → page=200 → no event recorded
-        if (previousPage != null) {
+        //   Initial position:  previousPage=1   → page=162 → no event recorded (first move)
+        if (previousPage != null && !isFirstMove) {
             val pagesRead = if (page > previousPage) {
                 // Simple forward advance
                 page - previousPage
