@@ -2,6 +2,7 @@ package com.quranku.app.domain.repository
 
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
+import com.quranku.app.domain.model.SyncedReadingStats
 import java.time.LocalDate
 
 /**
@@ -47,13 +48,20 @@ interface ReadingStatsRepository {
     suspend fun recordReadingEvent(pagesRead: Int, date: LocalDate)
 
     /**
-     * Returns day/week/month totals as of [now] using the fixed period definitions
-     * above.
-     * 
-     * If synced period totals exist for [now], returns those directly.
-     * Otherwise calculates from local events.
+     * Returns the combined day/week/month totals as of [now] for display.
+     *
+     * This is the sum of this device's own contribution ([ownStatsFor]) plus every
+     * cached remote device's contribution whose reference date still falls in the
+     * current period. This is the value shown to the user.
      */
     suspend fun statsFor(now: LocalDate): ReadingStats
+
+    /**
+     * Returns ONLY this device's own contribution as of [now], computed purely from
+     * local reading events. This is what gets uploaded as this device's per-device
+     * counter — never the combined total, which would double-count on merge.
+     */
+    suspend fun ownStatsFor(now: LocalDate): ReadingStats
 
     /** Returns all persisted [ReadingEvent]s in insertion order. */
     suspend fun allEvents(): List<ReadingEvent>
@@ -75,25 +83,12 @@ interface ReadingStatsRepository {
     suspend fun adjustDailyProgress(delta: Int, date: LocalDate = LocalDate.now()): Int
 
     /**
-     * Stores synced period totals from remote device.
-     * These override calculated values from events when present for the same date.
-     * 
-     * @param stats The reading statistics with daily/weekly/monthly totals
-     * @param referenceDate The date these stats apply to
+     * Caches one remote device's contribution ([remote]) so it can be summed into
+     * [statsFor]. Keyed by [SyncedReadingStats.deviceId]; a newer upload from the same
+     * device replaces its previous row. A contribution whose deviceId matches this
+     * device is ignored (we represent ourselves via local events).
      */
-    suspend fun setSyncedStats(stats: ReadingStats, referenceDate: LocalDate)
-
-    /**
-     * Clears synced period totals for a given date.
-     * After clearing, statsFor() will calculate from events again.
-     */
-    suspend fun clearSyncedStats(referenceDate: LocalDate)
-
-    /**
-     * Clears all reading events for a specific date.
-     * Used when applying remote synced stats to prevent double-counting old local events.
-     */
-    suspend fun clearEventsForDate(date: LocalDate)
+    suspend fun applyRemoteDeviceStats(remote: SyncedReadingStats)
 
     companion object {
 

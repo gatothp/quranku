@@ -7,37 +7,34 @@ import androidx.room.Query
 
 /**
  * Room DAO for the `synced_stats` table.
- * 
- * Stores aggregate reading statistics synced from other devices.
- * These values override calculated stats when present.
+ *
+ * Stores one row per remote device (keyed by device id) with that device's latest
+ * reading-stats contribution. The current device never stores its own row here —
+ * its contribution comes from local reading events.
  */
 @Dao
 interface SyncedStatsDao {
 
     /**
-     * Inserts or replaces synced stats for a specific date.
-     * Uses REPLACE strategy so updating the same date overwrites previous values.
+     * Inserts or replaces a device's contribution.
+     * REPLACE so a device's newer upload overwrites its previous row.
      */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertOrReplace(stats: SyncedStatsEntity)
+    suspend fun upsert(stats: SyncedStatsEntity)
 
-    /**
-     * Retrieves synced stats for a specific date.
-     * Returns null if no synced stats exist for that date.
-     */
-    @Query("SELECT * FROM synced_stats WHERE reference_date = :date LIMIT 1")
-    suspend fun getStatsForDate(date: String): SyncedStatsEntity?
+    /** Returns every cached remote-device contribution. */
+    @Query("SELECT * FROM synced_stats")
+    suspend fun getAll(): List<SyncedStatsEntity>
 
-    /**
-     * Deletes synced stats for a specific date.
-     * After deletion, statsFor() will calculate from events again.
-     */
-    @Query("DELETE FROM synced_stats WHERE reference_date = :date")
-    suspend fun deleteStatsForDate(date: String)
+    /** Returns a single device's contribution, or null if none cached. */
+    @Query("SELECT * FROM synced_stats WHERE device_id = :deviceId LIMIT 1")
+    suspend fun getForDevice(deviceId: String): SyncedStatsEntity?
 
-    /**
-     * Deletes all synced stats (for testing or reset).
-     */
+    /** Removes a single device's contribution. */
+    @Query("DELETE FROM synced_stats WHERE device_id = :deviceId")
+    suspend fun deleteForDevice(deviceId: String)
+
+    /** Removes all cached contributions (for testing or reset). */
     @Query("DELETE FROM synced_stats")
     suspend fun deleteAll()
 }

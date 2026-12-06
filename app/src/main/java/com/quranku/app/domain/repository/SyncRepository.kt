@@ -50,10 +50,12 @@ interface SyncRepository {
     suspend fun uploadLastPage(uid: String, page: Int)
 
     /**
-     * Uploads current reading statistics (daily/weekly/monthly totals) for [uid] to Firestore.
-     * Called after a new reading event is recorded (Tilawah bookmark moves forward).
-     * 
-     * @param stats The aggregated reading statistics with referenceDate
+     * Uploads THIS device's own reading-stats contribution for [uid] to Firestore.
+     * Written under the device's own id (`reading_stats/{deviceId}`) so multiple
+     * devices never overwrite each other. Called after a new reading event is
+     * recorded (Tilawah bookmark moves forward) or when the displayed stats change.
+     *
+     * @param stats This device's per-device contribution (carries its deviceId)
      */
     suspend fun uploadReadingStats(uid: String, stats: SyncedReadingStats)
 
@@ -65,7 +67,7 @@ interface SyncRepository {
         onBookmarks:     suspend (List<BookmarkEntry>) -> Unit,
         onFavorites:     suspend (List<FavoriteEntry>) -> Unit,
         onLastPage:      suspend (page: Int, updatedAt: Long) -> Unit,
-        onReadingStats:  suspend (SyncedReadingStats) -> Unit,
+        onReadingStats:  suspend (List<SyncedReadingStats>) -> Unit,
     )
 
     /** Stops all active Firestore listeners. Call on sign-out. */
@@ -86,13 +88,13 @@ interface SyncRepository {
     suspend fun fetchRemoteFavorites(uid: String): List<FavoriteEntry>
 
     /**
-     * Performs a one-time pull (fetch) of remote reading statistics from Firestore for [uid].
-     * Used for initial sync when app resumes or user signs in.
+     * Performs a one-time pull (fetch) of every device's reading-stats contribution
+     * from Firestore for [uid]. Used for initial sync when app resumes or user signs in.
      * Does not start listeners — call [startListening] separately.
-     * 
-     * @return SyncedReadingStats or null if no stats exist in Firestore
+     *
+     * @return one [SyncedReadingStats] per contributing device (empty if none exist)
      */
-    suspend fun fetchRemoteReadingStats(uid: String): SyncedReadingStats?
+    suspend fun fetchRemoteReadingStats(uid: String): List<SyncedReadingStats>
 
     /**
      * Performs a one-time pull (fetch) of remote last-read page from Firestore for [uid].

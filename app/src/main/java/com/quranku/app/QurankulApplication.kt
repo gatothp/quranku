@@ -81,7 +81,8 @@ class QurankulApplication : Application() {
      */
     val database: AppDatabase by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "quranku.db")
-            .fallbackToDestructiveMigration() // acceptable for this version bump
+            .addMigrations(AppDatabase.MIGRATION_8_9)
+            .fallbackToDestructiveMigration() // acceptable fallback for older dev builds
             .build()
     }
 
@@ -105,7 +106,8 @@ class QurankulApplication : Application() {
     val readingStatsRepository: ReadingStatsRepository by lazy {
         ReadingStatsRepositoryImpl(
             eventDao = database.readingEventDao(),
-            syncedStatsDao = database.syncedStatsDao()
+            syncedStatsDao = database.syncedStatsDao(),
+            deviceIdProvider = { settingsRepository.getOrCreateDeviceId() }
         )
     }
 

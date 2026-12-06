@@ -2,6 +2,8 @@ package com.quranku.app.data.room
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Single Room database for the Quranku app.
@@ -24,6 +26,8 @@ import androidx.room.RoomDatabase
  *  - 6: added `last_read` table for recent page tracking
  *  - 7: added `updated_at` column to tilawah_bookmark for sync conflict resolution
  *  - 8: added `synced_stats` table for storing synced aggregate reading statistics
+ *  - 9: re-keyed `synced_stats` from per-date to per-device (device_id PK) for
+ *       conflict-free per-device reading-stats merge
  *
  * fallbackToDestructiveMigration is used during development — acceptable for this project.
  */
@@ -36,10 +40,38 @@ import androidx.room.RoomDatabase
         FavoriteEntity::class,
         LastReadEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
+
+    companion object {
+        /**
+         * v8 → v9: the `synced_stats` table changed from being keyed by date to being
+         * keyed by device. The old rows were only a re-derivable cache, so we drop and
+         * recreate the table. All other tables (events, bookmarks, favorites, last_read)
+         * are preserved. Providing this explicit migration avoids the destructive
+         * fallback wiping user data on this version bump.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `synced_stats`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `synced_stats` (
+                        `device_id` TEXT NOT NULL,
+                        `daily` INTEGER NOT NULL,
+                        `weekly` INTEGER NOT NULL,
+                        `monthly` INTEGER NOT NULL,
+                        `reference_date` TEXT NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`device_id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+    }
 
     /** Provides access to the `reading_events` table. */
     abstract fun readingEventDao(): ReadingEventDao

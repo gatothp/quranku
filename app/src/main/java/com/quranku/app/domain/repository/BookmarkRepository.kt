@@ -104,4 +104,11 @@ interface BookmarkRepository {
      * Returns [RenameResult.NotFound] if the User bookmark id doesn't exist.
      */
     suspend fun rename(id: Long, type: BookmarkType, name: String?): RenameResult
+
+    /**
+     * Updates the Tilawah bookmark position WITHOUT recording a reading event.
+     * Used when syncing bookmark position from remote device to avoid double-counting.
+     * Naming rules applied to [name].
+     */
+    suspend fun updateTilawahPositionOnly(page: Int, name: String? = null): BookmarkEntry
 }

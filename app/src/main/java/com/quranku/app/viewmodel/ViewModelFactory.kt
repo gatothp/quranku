@@ -42,7 +42,8 @@ class ViewModelFactory(
 
         modelClass.isAssignableFrom(SearchViewModel::class.java) ->
             SearchViewModel(
-                translationRepository = app.translationRepository
+                translationRepository = app.translationRepository,
+                settingsRepository    = app.settingsRepository,
             ) as T
 
         modelClass.isAssignableFrom(TranslationViewModel::class.java) ->

@@ -47,12 +47,17 @@ class SyncViewModel(
     /** True once bookmarks have been uploaded at least once this session. */
     private var bookmarksUploadedOnce = false
 
-    /** Tracks the timestamp of the last reading stats we received from Firestore,
-     *  so we don't re-upload stats we just received (avoid echo loop). */
-    private var lastRemoteStatsUpdatedAt: Long = 0L
-    
-    /** Tracks the last uploaded stats values to prevent duplicate uploads */
+    /** Per-device timestamp of the last reading-stats contribution we applied from
+     *  Firestore. Lets us skip re-applying (and re-refreshing) unchanged contributions,
+     *  which prevents a refresh↔upload↔listener echo loop. */
+    private val lastRemoteStatsUpdatedAtByDevice = mutableMapOf<String, Long>()
+
+    /** This device's own contribution as last uploaded, to skip duplicate uploads. */
     private var lastUploadedStats: com.quranku.app.domain.model.ReadingStats? = null
+    
+    /** Counter that increments whenever remote stats are applied - triggers UI refresh */
+    private val _statsRefreshTrigger = MutableStateFlow(0)
+    val statsRefreshTrigger: StateFlow<Int> = _statsRefreshTrigger.asStateFlow()
 
     /** Tracks the updatedAt of the last page we received from Firestore,
      *  so we don't re-upload a page we just received (avoid echo loop). */
@@ -147,9 +152,7 @@ class SyncViewModel(
             try {
                 applyRemoteBookmarks(bookmarks)
                 applyRemoteFavorites(favorites)
-                if (stats != null) {
-                    applyRemoteReadingStats(stats)
-                }
+                applyRemoteReadingStats(stats)
                 if (lastPage != null) {
                     applyRemoteLastPage(lastPage.first, lastPage.second)
                 }
@@ -229,38 +232,49 @@ class SyncViewModel(
             Log.d(TAG, "triggerReadingStatsSync: skipped — currently applying remote data")
             return
         }
+        // Guard: never upload before the initial pull has completed. On a fresh
+        // device, local stats start at 0; uploading that 0 (with a newer timestamp)
+        // to the shared reading_stats/current doc would clobber another device's
+        // real progress. We must pull remote stats first, then only upload genuine
+        // local changes made after the pull.
+        if (!hasInitialPulled) {
+            Log.d(TAG, "triggerReadingStatsSync: skipped — initial pull not complete yet")
+            return
+        }
         val uid = _syncState.value.user?.uid ?: run {
             Log.d(TAG, "triggerReadingStatsSync: skipped — not signed in")
             return
         }
         viewModelScope.launch {
             val now = java.time.LocalDate.now()
-            val stats = readingStatsRepository.statsFor(now)
-            
-            // Guard: Skip if stats haven't changed since last upload
-            if (lastUploadedStats != null && 
-                stats.daily == lastUploadedStats!!.daily &&
-                stats.weekly == lastUploadedStats!!.weekly &&
-                stats.monthly == lastUploadedStats!!.monthly) {
-                Log.d(TAG, "triggerReadingStatsSync: skipped — stats unchanged since last upload")
+            // Upload ONLY this device's own contribution (from local events), never the
+            // combined total — otherwise the sum across devices would double-count.
+            val ownStats = readingStatsRepository.ownStatsFor(now)
+
+            // Guard: Skip if our own contribution hasn't changed since last upload.
+            if (lastUploadedStats != null &&
+                ownStats.daily == lastUploadedStats!!.daily &&
+                ownStats.weekly == lastUploadedStats!!.weekly &&
+                ownStats.monthly == lastUploadedStats!!.monthly) {
+                Log.d(TAG, "triggerReadingStatsSync: skipped — own contribution unchanged since last upload")
                 return@launch
             }
-            
-            val updatedAt = System.currentTimeMillis()
-            
+
+            val deviceId = settingsRepository.getOrCreateDeviceId()
             val syncedStats = com.quranku.app.domain.model.SyncedReadingStats(
-                daily = stats.daily,
-                weekly = stats.weekly,
-                monthly = stats.monthly,
+                daily = ownStats.daily,
+                weekly = ownStats.weekly,
+                monthly = ownStats.monthly,
                 referenceDate = now,
-                updatedAt = updatedAt
+                updatedAt = System.currentTimeMillis(),
+                deviceId = deviceId
             )
-            
-            Log.d(TAG, "triggerReadingStatsSync: uploading stats for $now: daily=${stats.daily}, weekly=${stats.weekly}, monthly=${stats.monthly}")
+
+            Log.d(TAG, "triggerReadingStatsSync: uploading own contribution for $now: daily=${ownStats.daily}, weekly=${ownStats.weekly}, monthly=${ownStats.monthly}")
             syncRepository.uploadReadingStats(uid, syncedStats)
-            
+
             // Remember what we uploaded to prevent duplicates
-            lastUploadedStats = stats
+            lastUploadedStats = ownStats
         }
     }
 
@@ -293,9 +307,7 @@ class SyncViewModel(
                 try {
                     applyRemoteBookmarks(bookmarks)
                     applyRemoteFavorites(favorites)
-                    if (stats != null) {
-                        applyRemoteReadingStats(stats)
-                    }
+                    applyRemoteReadingStats(stats)
                     if (lastPage != null) {
                         applyRemoteLastPage(lastPage.first, lastPage.second)
                     }
@@ -303,9 +315,39 @@ class SyncViewModel(
                     kotlinx.coroutines.delay(300)
                     applyingRemoteData = false
                 }
+                // A successful resume-pull also counts as having caught up with
+                // remote state, so allow outbound stats uploads from here on even
+                // if the one-time initial pull had previously failed.
+                hasInitialPulled = true
                 Log.d(TAG, "pullDataOnResume: complete")
             } catch (e: Exception) {
                 Log.e(TAG, "pullDataOnResume: FAILED — ${e.message}", e)
+            }
+        }
+    }
+
+    /**
+     * Lightweight periodic refresh of ONLY the reading-stats contributions.
+     *
+     * Cross-device real-time delivery via the Firestore listener is unreliable on
+     * devices with aggressive OEM battery management (MIUI, Transsion, etc.), which
+     * freeze background processes and tear down listeners. And when two devices are
+     * both kept awake, the one you switch away from never gets an ON_RESUME to trigger
+     * a pull. Polling the reading-stats collection on a short interval while the app is
+     * in the foreground guarantees the displayed total converges regardless.
+     *
+     * This intentionally does NOT re-mirror bookmarks/favorites (heavier and already
+     * covered by their listeners + resume-pull); it only refreshes reading stats.
+     */
+    fun refreshReadingStatsFromRemote() {
+        if (applyingRemoteData) return
+        val uid = _syncState.value.user?.uid ?: return
+        viewModelScope.launch {
+            try {
+                val stats = syncRepository.fetchRemoteReadingStats(uid)
+                applyRemoteReadingStats(stats)
+            } catch (e: Exception) {
+                Log.e(TAG, "refreshReadingStatsFromRemote: FAILED — ${e.message}", e)
             }
         }
     }
@@ -327,12 +369,14 @@ class SyncViewModel(
             syncRepository.uploadFavorites(uid, favorites)
             favoritesUploadedOnce = true
 
-            // DON'T upload reading stats here - they were already uploaded if needed
-            // during performInitialPull's applyRemoteReadingStats or will be uploaded
-            // by triggerReadingStatsSync when local reading occurs
-
             val page = settingsRepository.lastPage.first()
             syncRepository.uploadLastPage(uid, page)
+
+            // Publish THIS device's own reading-stats contribution now that the pull
+            // has completed. This is conflict-free (it only writes our own per-device
+            // document) and ensures offline reading done before sign-in is uploaded
+            // even when no remote change arrives to re-trigger the stats effect.
+            triggerReadingStatsSync()
 
             // Only start listeners AFTER pull + uploads are done
             syncRepository.startListening(
@@ -360,97 +404,49 @@ class SyncViewModel(
     }
 
     /**
-     * Applies remote reading statistics to local repository.
-     * Uses timestamp-based replacement strategy.
-     * 
-     * - If remote date is today: REPLACE local stats if remote is newer
-     * - If remote date is in the past: store for history, clear today's synced cache
-     * - If remote date is in the future: ignore (clock skew)
-     * 
-     * This ensures the device with the most recent reading always wins.
+     * Caches every OTHER device's reading-stats contribution locally so the reader's
+     * displayed total (computed in the repository) is the sum across all devices.
+     *
+     * Per-device merge is conflict-free: each device only ever writes its own document,
+     * and we never overwrite our own contribution (that comes from local events, so
+     * contributions carrying our own deviceId are skipped).
+     *
+     * A per-device updatedAt guard skips contributions we've already applied, which
+     * avoids a refresh→upload→listener echo loop (our own upload re-fires the collection
+     * listener, but other devices' timestamps are unchanged so nothing is re-applied).
      */
-    private suspend fun applyRemoteReadingStats(remoteStats: com.quranku.app.domain.model.SyncedReadingStats) {
-        Log.d(TAG, "applyRemoteReadingStats: received stats for ${remoteStats.referenceDate}: daily=${remoteStats.daily}, weekly=${remoteStats.weekly}, monthly=${remoteStats.monthly}, updatedAt=${remoteStats.updatedAt}")
-        
-        // Guard: Skip if we just uploaded this timestamp (echo loop prevention)
-        if (remoteStats.updatedAt <= lastRemoteStatsUpdatedAt) {
-            Log.d(TAG, "  → skipped (already processed this timestamp)")
+    private suspend fun applyRemoteReadingStats(remoteStatsList: List<com.quranku.app.domain.model.SyncedReadingStats>) {
+        if (remoteStatsList.isEmpty()) {
+            Log.d(TAG, "applyRemoteReadingStats: no remote contributions")
             return
         }
-        
-        val now = java.time.LocalDate.now()
-        
-        // Check if remote is for today
-        if (remoteStats.referenceDate == now) {
-            // Remote is for today - REPLACE local with remote
-            val localStats = readingStatsRepository.statsFor(now)
-            Log.d(TAG, "  local stats for $now: daily=${localStats.daily}, weekly=${localStats.weekly}, monthly=${localStats.monthly}")
-            
-            // Replacement strategy: remote always wins (it has the latest state from other device)
-            val replacementStats = com.quranku.app.domain.model.ReadingStats(
-                daily = remoteStats.daily,
-                weekly = remoteStats.weekly,
-                monthly = remoteStats.monthly
-            )
-            
-            Log.d(TAG, "  replacing local with remote: daily=${replacementStats.daily}, weekly=${replacementStats.weekly}, monthly=${replacementStats.monthly}")
-            
-            // Only store if different from current local
-            if (replacementStats.daily != localStats.daily || 
-                replacementStats.weekly != localStats.weekly || 
-                replacementStats.monthly != localStats.monthly) {
-                Log.d(TAG, "  → storing remote stats for $now")
-                applyingRemoteData = true
-                try {
-                    // Store synced stats as the new baseline
-                    // DO NOT clear events - they're needed for weekly/monthly calculation!
-                    readingStatsRepository.setSyncedStats(replacementStats, now)
-                    lastRemoteStatsUpdatedAt = remoteStats.updatedAt
-                    
-                    // Also update lastUploadedStats to prevent immediate re-upload
-                    lastUploadedStats = replacementStats
-                    
-                    Log.d(TAG, "  → synced stats stored successfully")
-                } finally {
-                    kotlinx.coroutines.delay(300)
-                    applyingRemoteData = false
+        val myDeviceId = settingsRepository.getOrCreateDeviceId()
+        Log.d(TAG, "applyRemoteReadingStats: received ${remoteStatsList.size} contribution(s)")
+
+        applyingRemoteData = true
+        var changed = false
+        try {
+            for (remote in remoteStatsList) {
+                if (remote.deviceId == myDeviceId) continue  // our own contribution
+                val lastSeen = lastRemoteStatsUpdatedAtByDevice[remote.deviceId] ?: Long.MIN_VALUE
+                if (remote.updatedAt <= lastSeen) continue   // already applied — skip
+
+                readingStatsRepository.applyRemoteDeviceStats(remote)
+                lastRemoteStatsUpdatedAtByDevice[remote.deviceId] = remote.updatedAt
+                changed = true
+                Log.d(TAG, "  applied device=${remote.deviceId} for ${remote.referenceDate}: daily=${remote.daily}, weekly=${remote.weekly}, monthly=${remote.monthly}")
+            }
+        } finally {
+            kotlinx.coroutines.delay(300)
+            applyingRemoteData = false
+            if (changed) {
+                // Refresh the displayed total after merging remote contributions.
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    _statsRefreshTrigger.value = _statsRefreshTrigger.value + 1
                 }
-            } else {
-                Log.d(TAG, "  → no change needed (already in sync)")
-                lastRemoteStatsUpdatedAt = remoteStats.updatedAt
-                
-                // Also update lastUploadedStats to prevent upload
-                lastUploadedStats = replacementStats
             }
-        } else if (remoteStats.referenceDate.isBefore(now)) {
-            // Remote is for yesterday or earlier
-            // Still store it in case user reviews history, but also clear today's old synced stats
-            Log.d(TAG, "  → remote is for past date (${remoteStats.referenceDate}), storing for history")
-            
-            applyingRemoteData = true
-            try {
-                val pastStats = com.quranku.app.domain.model.ReadingStats(
-                    daily = remoteStats.daily,
-                    weekly = remoteStats.weekly,
-                    monthly = remoteStats.monthly
-                )
-                readingStatsRepository.setSyncedStats(pastStats, remoteStats.referenceDate)
-                
-                // Also clear any stale synced stats for today to force fresh calculation
-                readingStatsRepository.clearSyncedStats(now)
-                
-                lastRemoteStatsUpdatedAt = remoteStats.updatedAt
-                Log.d(TAG, "  → past stats stored and today's cache cleared")
-            } finally {
-                kotlinx.coroutines.delay(300)
-                applyingRemoteData = false
-            }
-        } else {
-            // Remote is for future date - clock skew or timezone issue
-            Log.d(TAG, "  → skipped (remote is for future: ${remoteStats.referenceDate}, today is $now)")
         }
-        
-        Log.d(TAG, "applyRemoteReadingStats: DONE")
+        Log.d(TAG, "applyRemoteReadingStats: DONE (changed=$changed)")
     }
 
     /**
@@ -475,7 +471,7 @@ class SyncViewModel(
                 Log.d(TAG, "  Tilawah: name='${remoteTilawah.name}' page=${remoteTilawah.page} remoteTime=$remoteTime localTime=$localTime")
                 if (remoteTime > localTime) {
                     Log.d(TAG, "    → updating Tilawah (remote is newer)")
-                    bookmarkRepository.setTilawah(remoteTilawah.page, remoteTilawah.name)
+                    bookmarkRepository.updateTilawahPositionOnly(remoteTilawah.page, remoteTilawah.name)
                 }
             }
 
@@ -568,3 +564,4 @@ class SyncViewModel(
         }
     }
 }
+

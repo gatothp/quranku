@@ -75,7 +75,18 @@ class StatisticsViewModelTest {
             return statsToReturn
         }
 
+        override suspend fun ownStatsFor(now: LocalDate): ReadingStats = statsToReturn
+
         override suspend fun allEvents(): List<ReadingEvent> = emptyList()
+
+        override suspend fun adjustDailyProgress(delta: Int, date: LocalDate): Int =
+            statsToReturn.daily
+
+        override suspend fun applyRemoteDeviceStats(
+            remote: com.quranku.app.domain.model.SyncedReadingStats
+        ) {
+            // Not exercised in these tests; no-op
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

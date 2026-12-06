@@ -185,7 +185,28 @@
     <string name="search_navigate_up_desc">Navigate up</string>
     <string name="search_submit_desc">Submit search</string>
     <string name="search_idle_state">Search the Indonesian translation of any ayat.</string>
+    <string name="search_idle_state_en">Search the English translation of any ayat.</string>
     <string name="search_page_label">Page %1$d</string>
+
+    <!-- ── Voice Search (09-search-by-audio.md) ─────────────────────────── -->
+    <string name="voice_search_mic_desc">Cari dengan suara</string>
+    <string name="voice_search_listening">Mendengarkan\u2026</string>
+    <string name="voice_search_processing">Memproses suara\u2026</string>
+    <string name="voice_search_error_no_match">Suara belum dikenali. Silakan coba lagi.</string>
+    <string name="voice_search_error_permission">Izin mikrofon diperlukan untuk pencarian suara.</string>
+    <string name="voice_search_error_network">Pengenalan suara gagal. Periksa koneksi internet lalu coba lagi.</string>
+    <string name="voice_search_error_language">Pengenalan suara bahasa Indonesia tidak tersedia.</string>
+    <string name="voice_search_error_busy">Pengenal suara sedang sibuk. Silakan coba lagi.</string>
+    <string name="voice_search_error_generic">Terjadi kesalahan saat mengenali suara. Silakan coba lagi.</string>
+    <!-- English variants (shown when English translation is active) -->
+    <string name="voice_search_listening_en">Listening\u2026</string>
+    <string name="voice_search_processing_en">Processing\u2026</string>
+    <string name="voice_search_error_no_match_en">Speech not recognized. Please try again.</string>
+    <string name="voice_search_error_permission_en">Microphone permission is required for voice search.</string>
+    <string name="voice_search_error_network_en">Voice recognition failed. Check your internet connection and try again.</string>
+    <string name="voice_search_error_language_en">English speech recognition is not available on this device.</string>
+    <string name="voice_search_error_busy_en">Voice recognizer is busy. Please try again.</string>
+    <string name="voice_search_error_generic_en">An error occurred during voice recognition. Please try again.</string>
 
     <!-- ── AboutScreen ───────────────────────────────────────────────────── -->
     <string name="about_logo_desc">Quranku logo</string>

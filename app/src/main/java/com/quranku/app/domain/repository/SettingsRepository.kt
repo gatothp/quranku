@@ -62,6 +62,14 @@ interface SettingsRepository {
     /** Persists [size] as the translation text font size (sp). */
     suspend fun setTranslationFontSize(size: Float)
 
+    /**
+     * Returns a stable per-installation device identifier, generating and persisting
+     * a random UUID on first access. Used to attribute synced reading statistics to
+     * this specific device so per-device totals can be summed across devices without
+     * one device overwriting another's contribution.
+     */
+    suspend fun getOrCreateDeviceId(): String
+
     // ── Progres Tilawah settings ──────────────────────────────────────────────
 
     /** Daily reading target in pages. Defaults to 10. */

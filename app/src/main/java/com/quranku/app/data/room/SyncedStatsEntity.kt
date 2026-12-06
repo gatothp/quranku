@@ -3,55 +3,68 @@ package com.quranku.app.data.room
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.quranku.app.domain.model.ReadingStats
+import com.quranku.app.domain.model.SyncedReadingStats
 import java.time.LocalDate
 
 /**
- * Room entity storing synced reading statistics for a specific date.
- * 
- * When stats are synced from another device, they are stored here
- * and take precedence over calculated values from individual events.
- * This allows the synced aggregate values (weekly/monthly) to be
- * preserved even when the local device doesn't have all historical events.
- * 
+ * Room entity caching one remote device's reading-stats contribution.
+ *
+ * The `synced_stats` table holds one row per OTHER device (keyed by [deviceId]).
+ * The current device's own contribution is always derived from local reading events,
+ * never stored here. The reader's displayed total is the local aggregate plus the
+ * sum of every remote device row whose [referenceDate] still falls in the current
+ * period (see ReadingStatsRepositoryImpl.statsFor).
+ *
  * Table: synced_stats
  */
 @Entity(tableName = "synced_stats")
 data class SyncedStatsEntity(
-    /** ISO-8601 date string (yyyy-MM-dd) - serves as primary key */
+    /** The contributing device's stable id — primary key. */
     @PrimaryKey
-    @ColumnInfo(name = "reference_date")
-    val referenceDate: String,
+    @ColumnInfo(name = "device_id")
+    val deviceId: String,
 
-    /** Pages read today (on referenceDate) */
+    /** Pages that device read on [referenceDate]. */
     @ColumnInfo(name = "daily")
     val daily: Int,
 
-    /** Pages read this week (including referenceDate) */
+    /** Pages that device read in the week band containing [referenceDate]. */
     @ColumnInfo(name = "weekly")
     val weekly: Int,
 
-    /** Pages read this month (including referenceDate) */
+    /** Pages that device read in the month containing [referenceDate]. */
     @ColumnInfo(name = "monthly")
     val monthly: Int,
 
-    /** Timestamp when this was synced (for debugging/conflict resolution) */
-    @ColumnInfo(name = "synced_at")
-    val syncedAt: Long
+    /** ISO-8601 date (yyyy-MM-dd) the totals were computed for on the source device. */
+    @ColumnInfo(name = "reference_date")
+    val referenceDate: String,
+
+    /** Source-device timestamp of this contribution (for echo/conflict handling). */
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long
 )
 
 // ── Mapping helpers ───────────────────────────────────────────────────────────
 
-/** Maps the Room entity to domain [ReadingStats]. */
-fun SyncedStatsEntity.toDomain(): ReadingStats =
-    ReadingStats(daily = daily, weekly = weekly, monthly = monthly)
-
-/** Maps domain [ReadingStats] to a new Room entity for a given date. */
-fun ReadingStats.toEntity(referenceDate: LocalDate, syncedAt: Long = System.currentTimeMillis()): SyncedStatsEntity =
+/** Maps a synced per-device domain model to a Room row. */
+fun SyncedReadingStats.toEntity(): SyncedStatsEntity =
     SyncedStatsEntity(
-        referenceDate = referenceDate.toString(),
+        deviceId = deviceId,
         daily = daily,
         weekly = weekly,
         monthly = monthly,
-        syncedAt = syncedAt
+        referenceDate = referenceDate.toString(),
+        updatedAt = updatedAt
+    )
+
+/** Maps a Room row back to the synced per-device domain model. */
+fun SyncedStatsEntity.toSyncedReadingStats(): SyncedReadingStats =
+    SyncedReadingStats(
+        daily = daily,
+        weekly = weekly,
+        monthly = monthly,
+        referenceDate = LocalDate.parse(referenceDate),
+        updatedAt = updatedAt,
+        deviceId = deviceId
     )

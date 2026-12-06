@@ -178,19 +178,54 @@ class TranslationRepositorySearchTest {
 
     @Test
     fun `blank-only query returns empty result`() {
+        // Whitespace-only splits into zero words → treated as empty query
         val result = TranslationSearch.search("   ", smallCorpus)
-        // blank query should not match — blank text lowercased is "   " which IS contained
-        // in every string, so we check that blank is treated as a no-match (or allowed).
-        // Per the design, search(query) where query is blank is handled upstream by
-        // SearchViewModel; the pure function itself lowercases and matches.
-        // A single-space query WILL match everything containing a space.
-        // The spec says the ViewModel rejects blank queries before calling search.
-        // The pure function itself just matches — document that here.
-        // This test verifies current behaviour: "   " matches entries containing "   ".
-        // In practice the SearchViewModel never passes blank; this test is informational.
-        // We don't assert a specific outcome here beyond "no crash".
-        // No-op: just verifying the call doesn't throw.
-        assertTrue(result.matches.size >= 0)
+        assertTrue(result.matches.isEmpty())
+        assertFalse(result.truncated)
+    }
+
+    // ── Multi-word AND search ─────────────────────────────────────────────────
+
+    @Test
+    fun `multi-word query requires all words to be present - only combined match returned`() {
+        val corpus = listOf(
+            entry(2, 18, "Itulah batas-batas ketentuan Allah maka janganlah kamu mendekatinya"),
+            entry(2, 20, "Allah Maha Kuasa atas segala sesuatu"),
+            entry(3,  5, "batas yang telah ditetapkan tanpa menyebut nama"),
+        )
+        // "allah batas" → only ayat 2:18 contains both
+        val result = TranslationSearch.search("allah batas", corpus)
+        assertEquals(1, result.matches.size)
+        assertEquals(2, result.matches[0].surat)
+        assertEquals(18, result.matches[0].ayat)
+    }
+
+    @Test
+    fun `multi-word query matches regardless of word order in ayat`() {
+        val corpus = listOf(
+            entry(1, 1, "batas kemudian Allah menyebut"),
+        )
+        // Words appear in reverse order in the text — should still match
+        val result = TranslationSearch.search("allah batas", corpus)
+        assertEquals(1, result.matches.size)
+    }
+
+    @Test
+    fun `multi-word query excludes ayats that contain only some of the words`() {
+        val corpus = listOf(
+            entry(1, 1, "hanya mengandung kata allah saja"),
+            entry(1, 2, "hanya mengandung kata batas saja"),
+            entry(1, 3, "mengandung keduanya allah dan batas sekaligus"),
+        )
+        val result = TranslationSearch.search("allah batas", corpus)
+        assertEquals(1, result.matches.size)
+        assertEquals(3, result.matches[0].ayat)
+    }
+
+    @Test
+    fun `single-word query still works as substring match`() {
+        val result = TranslationSearch.search("allah", smallCorpus)
+        assertEquals(2, result.matches.size)
     }
 
     // ── Multi-ayat same surat ordering ────────────────────────────────────────

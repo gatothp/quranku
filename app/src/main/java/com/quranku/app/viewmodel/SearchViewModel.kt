@@ -2,11 +2,41 @@ package com.quranku.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quranku.app.domain.repository.SettingsRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/**
+ * UI state for the voice recognition sub-feature of the Search screen.
+ *
+ * The controller ([com.quranku.app.data.VoiceSearchController]) transitions through
+ * these states and notifies the ViewModel via [SearchViewModel.onVoiceStateChanged].
+ *
+ * Design: files/designs/09-search-by-audio.md §6
+ */
+sealed interface VoiceSearchState {
+    /** Microphone button is idle; recognition is not active. */
+    data object Idle : VoiceSearchState
+
+    /** Recognition is active and the device is listening for speech. */
+    data object Listening : VoiceSearchState
+
+    /** Speech has ended; recognition result is being processed. */
+    data object Processing : VoiceSearchState
+
+    /**
+     * Recognition ended with an error or no match.
+     *
+     * [message] is an error-key constant from
+     * [com.quranku.app.data.VoiceSearchController.Companion], resolved to an Indonesian
+     * string in the UI layer.
+     */
+    data class Error(val message: String) : VoiceSearchState
+}
 
 /**
  * The maximum number of characters accepted in a search query (Requirement 6.1).
@@ -62,7 +92,15 @@ data class SearchUiState(
     /** True when the total number of matches exceeded 50 and results are therefore truncated. */
     val truncated: Boolean = false,
     /** True when the query was valid but matched no ayat. */
-    val noResults: Boolean = false
+    val noResults: Boolean = false,
+    /**
+     * The active translation language code (e.g. `"id"`, `"en"`), mirrored from
+     * [SettingsRepository.translationLanguage]. Drives the voice-recognition locale
+     * via [com.quranku.app.data.VoiceSearchController.localeForTranslationLanguage].
+     */
+    val translationLanguage: String = "id",
+    /** Current state of the voice search input (idle, listening, processing, or error). */
+    val voiceSearchState: VoiceSearchState = VoiceSearchState.Idle,
 ) {
     companion object {
         /** Marker key for empty query error - UI should load string from resources */
@@ -88,13 +126,16 @@ data class SearchUiState(
  * - Enrich each match with the Indonesian surat name for display (UI design spec).
  * - Expose the ordered, capped result list together with the truncation flag and a no-results
  *   indicator.
+ * - Mirror [SettingsRepository.translationLanguage] into [SearchUiState.translationLanguage]
+ *   so the UI can derive the correct voice-recognition locale.
  *
  * The ViewModel holds no Android UI references in its logic paths and is fully JVM-testable.
  *
  * Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.7
  */
 class SearchViewModel(
-    private val translationRepository: TranslationRepository
+    private val translationRepository: TranslationRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -104,21 +145,41 @@ class SearchViewModel(
      */
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
+    init {
+        // Mirror the active translation language into UI state so SearchScreen can
+        // determine the correct voice-recognition locale without needing its own
+        // repository reference.
+        viewModelScope.launch {
+            settingsRepository.translationLanguage.collect { lang ->
+                _uiState.update { it.copy(translationLanguage = lang) }
+            }
+        }
+    }
+
     // ── Public API ────────────────────────────────────────────────────────────
 
     /**
      * Called whenever the search query field text changes.
      *
-     * Updates [SearchUiState.query] and clears any previous error / result state so the
-     * screen returns to an idle appearance while the user is typing. The actual search is
-     * only triggered by [submitSearch].
+     * Updates [SearchUiState.query] and clears all search-related state so the
+     * screen returns to an idle appearance while the user is typing. The actual
+     * search is only triggered by [submitSearch].
      *
-     * Silently trims the input to [QUERY_MAX_LENGTH] characters to respect the 200-character
-     * limit from the UI side (Requirement 6.1).
+     * [SearchUiState.translationLanguage] is preserved — it is managed by the
+     * settings flow in [init] and must not be reset on every keystroke.
+     *
+     * Silently trims the input to [QUERY_MAX_LENGTH] characters (Requirement 6.1).
      */
     fun onQueryChanged(rawQuery: String) {
         val trimmed = rawQuery.take(QUERY_MAX_LENGTH)
-        _uiState.value = SearchUiState(query = trimmed)
+        _uiState.update { current ->
+            // Preserve translationLanguage: DataStore won't re-emit the same value
+            // after a full state reset, so it must be carried forward explicitly.
+            SearchUiState(
+                query               = trimmed,
+                translationLanguage = current.translationLanguage,
+            )
+        }
     }
 
     /**
@@ -192,9 +253,43 @@ class SearchViewModel(
     /**
      * Clears all search state and returns the screen to the idle/initial state.
      *
-     * Useful when the user taps a clear button or navigates away and back.
+     * [SearchUiState.translationLanguage] is preserved for the same reason as in
+     * [onQueryChanged]: DataStore won't re-emit the unchanged language value.
      */
     fun clearSearch() {
-        _uiState.value = SearchUiState()
+        _uiState.update { current ->
+            SearchUiState(translationLanguage = current.translationLanguage)
+        }
+    }
+
+    // ── Voice search ──────────────────────────────────────────────────────────
+
+    /**
+     * Called by the voice controller callback whenever the recognition state changes.
+     *
+     * Updates only [SearchUiState.voiceSearchState] without touching other fields,
+     * so an in-progress text search is not disrupted.
+     *
+     * Design: files/designs/09-search-by-audio.md §6
+     */
+    fun onVoiceStateChanged(state: VoiceSearchState) {
+        _uiState.update { it.copy(voiceSearchState = state) }
+    }
+
+    /**
+     * Called when the voice controller delivers a recognized phrase.
+     *
+     * Populates the search field with [text] and resets all other state (results,
+     * errors, loading) exactly as if the user had typed the text, leaving them free
+     * to review or edit before submitting. The voice state is reset to [VoiceSearchState.Idle].
+     *
+     * Per design, the query is NOT auto-submitted.
+     *
+     * Design: files/designs/09-search-by-audio.md §7
+     */
+    fun onVoiceResult(text: String) {
+        // Reuse onQueryChanged: it trims to the 200-char limit and resets the entire
+        // UI state (including voiceSearchState → Idle via the default constructor).
+        onQueryChanged(text)
     }
 }

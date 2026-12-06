@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quranku.app.R
 import com.quranku.app.ui.screens.AboutScreen
@@ -285,12 +289,40 @@ fun QurankulApp() {
         favoritesVm.onNavigationHandled()
     }
 
-    // ── Reload stats when sync status changes to SYNCED ──────────────────────
-    // This ensures the Tilawah progress on this device reflects events synced
-    // from the other device.
-    LaunchedEffect(syncState.status) {
-        if (syncState.status == com.quranku.app.domain.model.SyncStatus.SYNCED) {
-            statisticsVm.loadStats()
+    // ── Reload stats when sync status changes or remote stats are applied ────
+    val statsRefreshTrigger by syncVm.statsRefreshTrigger.collectAsState()
+    LaunchedEffect(statsRefreshTrigger) {
+        android.util.Log.d("QurankulApp", "statsRefreshTrigger changed to: $statsRefreshTrigger, reloading stats...")
+        statisticsVm.loadStats()
+    }
+
+    // ── Re-pull remote data whenever the app returns to the foreground ────────
+    // Firestore snapshot listeners can be paused/torn down while the app is
+    // backgrounded, so a device that was in the background may show stale stats
+    // after another device reads. Pulling on ON_RESUME guarantees we catch up
+    // with other devices' contributions on every foreground.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                syncVm.pullDataOnResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // ── Periodic foreground refresh of reading stats ─────────────────────────
+    // ON_RESUME doesn't fire when two devices are both kept awake (looking at one
+    // device doesn't background the other), and OEM battery management can freeze
+    // the live listener. Polling the reading-stats collection on a short interval
+    // while signed in guarantees the displayed total converges across devices.
+    LaunchedEffect(syncState.isSignedIn) {
+        if (syncState.isSignedIn) {
+            while (true) {
+                kotlinx.coroutines.delay(12_000)
+                syncVm.refreshReadingStatsFromRemote()
+            }
         }
     }
     // ── Sync: upload bookmarks whenever they change ───────────────────────────

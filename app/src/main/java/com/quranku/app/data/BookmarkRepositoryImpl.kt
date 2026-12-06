@@ -125,6 +125,25 @@ class BookmarkRepositoryImpl(
         }
     }
 
+    override suspend fun updateTilawahPositionOnly(page: Int, name: String?): BookmarkEntry {
+        val previous = dao.getTilawahBookmark()
+        
+        val resolvedName = if (previous != null && name == null) {
+            previous.name
+        } else {
+            applyNameRules(name, page)
+        }
+
+        if (previous != null) {
+            dao.updateTilawah(previous.id, page, resolvedName, System.currentTimeMillis())
+        } else {
+            dao.insertTilawah(TilawahBookmarkEntity(page = page, name = resolvedName))
+        }
+
+        // DO NOT record reading event - this is for sync updates only
+        return dao.getTilawahBookmark()!!.toEntry()
+    }
+
     // ── User bookmark operations ──────────────────────────────────────────────
 
     override suspend fun addUserBookmark(page: Int, name: String?): AddUserResult {

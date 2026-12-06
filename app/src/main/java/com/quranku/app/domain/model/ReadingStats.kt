@@ -25,16 +25,23 @@ data class ReadingStats(
 )
 
 /**
- * Reading statistics snapshot for cloud sync.
- * Contains aggregated daily/weekly/monthly totals plus the reference date
- * used to calculate them. This allows proper merging across devices:
- * - Same date → replace with latest timestamp
- * - Different date → keep local (local is more current)
+ * One device's contribution to reading statistics, for cloud sync.
+ *
+ * Each device syncs its own aggregate under its own [deviceId] (a grow-only,
+ * per-device counter). The displayed total is the sum across all devices' latest
+ * contributions, filtered by period. Because every device only ever writes its own
+ * document, concurrent offline reading on multiple devices merges correctly instead
+ * of one device overwriting another's total.
+ *
+ * [referenceDate] is the day these per-period totals were computed for, used to
+ * decide whether a device's daily/weekly/monthly still counts toward the reader's
+ * current period.
  */
 data class SyncedReadingStats(
     val daily: Int,
     val weekly: Int,
     val monthly: Int,
     val referenceDate: LocalDate,  // The date these stats were calculated for
-    val updatedAt: Long            // Server timestamp for conflict resolution
+    val updatedAt: Long,           // Server timestamp for conflict resolution
+    val deviceId: String           // Identifies the contributing device
 )

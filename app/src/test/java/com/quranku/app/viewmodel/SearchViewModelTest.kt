@@ -3,10 +3,13 @@ package com.quranku.app.viewmodel
 import com.quranku.app.domain.TranslationSearch
 import com.quranku.app.domain.model.AyatEntry
 import com.quranku.app.domain.model.SearchResult
+import com.quranku.app.domain.repository.SettingsRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -52,6 +55,43 @@ class SearchViewModelTest {
     @AfterEach
     fun tearDownDispatcher() {
         Dispatchers.resetMain()
+    }
+
+    // ── Fake settings repository ──────────────────────────────────────────────
+
+    /**
+     * Minimal stub of [SettingsRepository] that exposes a fixed [translationLanguage].
+     * All other properties and methods are no-ops; only [translationLanguage] is exercised
+     * by [SearchViewModel].
+     */
+    private class FakeSettingsRepository(
+        language: String = "id",
+    ) : SettingsRepository {
+        override val translationLanguage: Flow<String> = flowOf(language)
+
+        // ── Unused stubs ──────────────────────────────────────────────────────
+        override val lastPage: Flow<Int>              = flowOf(1)
+        override val darkMode: Flow<Boolean>          = flowOf(false)
+        override val activeEdition: Flow<String>      = flowOf("madinah")
+        override val lockOrientation: Flow<Boolean>   = flowOf(false)
+        override val landscapeOrientation: Flow<Boolean> = flowOf(false)
+        override val arabicFontSize: Flow<Float>      = flowOf(18f)
+        override val translationFontSize: Flow<Float> = flowOf(14f)
+        override val targetPagesPerDay: Flow<Int>     = flowOf(10)
+        override val reciterKey: Flow<String>         = flowOf("Alafasy_128kbps")
+
+        override suspend fun setLastPage(page: Int)                   = Unit
+        override suspend fun setDarkMode(enabled: Boolean)            = Unit
+        override suspend fun setActiveEdition(edition: String)        = Unit
+        override suspend fun setLockOrientation(enabled: Boolean)     = Unit
+        override suspend fun setLandscapeOrientation(enabled: Boolean) = Unit
+        override suspend fun setTranslationLanguage(language: String) = Unit
+        override suspend fun setArabicFontSize(size: Float)           = Unit
+        override suspend fun setTranslationFontSize(size: Float)      = Unit
+        override suspend fun getOrCreateDeviceId(): String            = "test-device-id"
+        override suspend fun setTargetPagesPerDay(pages: Int)         = Unit
+        override suspend fun setReciterKey(key: String)               = Unit
+        override suspend fun adjustTodayProgress(newDailyProgress: Int) = Unit
     }
 
     // ── Fake repository ───────────────────────────────────────────────────────
@@ -108,7 +148,10 @@ class SearchViewModelTest {
     )
 
     private fun buildViewModel(corpus: List<AyatEntry> = smallCorpus): SearchViewModel =
-        SearchViewModel(FakeTranslationRepository(corpus))
+        SearchViewModel(
+            translationRepository = FakeTranslationRepository(corpus),
+            settingsRepository    = FakeSettingsRepository(),
+        )
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. Initial / idle state
@@ -232,7 +275,10 @@ class SearchViewModelTest {
     @Test
     fun `submitSearch with whitespace query does not touch corpus`() = runTest {
         val repo = FakeTranslationRepository(smallCorpus)
-        val vm = SearchViewModel(repo)
+        val vm = SearchViewModel(
+            translationRepository = repo,
+            settingsRepository    = FakeSettingsRepository(),
+        )
 
         vm.onQueryChanged("   ")
         vm.submitSearch()
@@ -514,7 +560,10 @@ class SearchViewModelTest {
     @Test
     fun `corpus is requested from repository when a valid query is submitted`() = runTest {
         val repo = FakeTranslationRepository(smallCorpus)
-        val vm = SearchViewModel(repo)
+        val vm = SearchViewModel(
+            translationRepository = repo,
+            settingsRepository    = FakeSettingsRepository(),
+        )
         vm.onQueryChanged("Allah")
 
         vm.submitSearch()
@@ -526,7 +575,10 @@ class SearchViewModelTest {
     @Test
     fun `subsequent searches reuse the cached corpus from repository`() = runTest {
         val repo = FakeTranslationRepository(smallCorpus)
-        val vm = SearchViewModel(repo)
+        val vm = SearchViewModel(
+            translationRepository = repo,
+            settingsRepository    = FakeSettingsRepository(),
+        )
 
         vm.onQueryChanged("Allah")
         vm.submitSearch()

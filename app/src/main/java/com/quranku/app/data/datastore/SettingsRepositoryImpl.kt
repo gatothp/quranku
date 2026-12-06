@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.quranku.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 /**
  * DataStore (Preferences) backed implementation of [SettingsRepository].
@@ -37,6 +39,7 @@ class SettingsRepositoryImpl(
         val TRANSLATION_FONT_SIZE = floatPreferencesKey("translation_font_size")
         val RECITER_KEY = stringPreferencesKey("reciter_key")
         val TARGET_PAGES_PER_DAY = intPreferencesKey("target_pages_per_day")
+        val DEVICE_ID = stringPreferencesKey("device_id")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -235,5 +238,25 @@ class SettingsRepositoryImpl(
     override suspend fun adjustTodayProgress(newDailyProgress: Int) {
         // Note: Actual implementation requires ReadingStatsRepository injection.
         // For now, this serves as a placeholder. See SettingsViewModel for usage.
+    }
+
+    // ── Device identity ─────────────────────────────────────────────────────────
+
+    /**
+     * Returns the persisted device id, generating a fresh UUID on first access.
+     *
+     * Reads the current value first; if absent, generates a UUID and persists it.
+     * There is a benign race if two coroutines call this simultaneously on a brand-new
+     * install (last writer wins), which is acceptable — the id only needs to be stable,
+     * not globally coordinated.
+     */
+    override suspend fun getOrCreateDeviceId(): String {
+        val existing = dataStore.data.map { it[Keys.DEVICE_ID] }.first()
+        if (existing != null) return existing
+        val generated = UUID.randomUUID().toString()
+        dataStore.edit { prefs ->
+            prefs[Keys.DEVICE_ID] = generated
+        }
+        return generated
     }
 }
