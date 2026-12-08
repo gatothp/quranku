@@ -111,7 +111,7 @@ class ReaderViewModel(
     /**
      * Called by the gesture layer when the reader completes a horizontal swipe.
      *
-     * Only acts when [swipeDistancePx] converted to dp is ≥ [SWIPE_THRESHOLD_DP] (40 dp).
+     * Only acts when [swipeDistancePx] converted to dp is ≥ [SWIPE_THRESHOLD_DP] (80 dp).
      * Swipes below the threshold are silently ignored (Requirement 2.5).
      *
      * On a qualifying swipe:
@@ -279,7 +279,7 @@ class ReaderViewModel(
          * consistent across phone and tablet screen sizes.
          * Requirement 2.5
          */
-        const val SWIPE_THRESHOLD_DP = 40f
+        const val SWIPE_THRESHOLD_DP = 80f
 
         /**
          * Pure navigation function: given the [currentPage] and [direction], returns the

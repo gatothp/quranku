@@ -548,7 +548,7 @@ fun ReaderScreen(
                 // Combined gesture detection: tap, swipe, and long-press
                 // All in one pointerInput to avoid event consumption conflicts
                 .pointerInput(page) {
-                    val swipeMinPx = 40.dp.toPx()
+                    val swipeMinPx = 80.dp.toPx()
                     val longPressDurationMs = 500L
                     
                     awaitEachGesture {
@@ -600,7 +600,7 @@ fun ReaderScreen(
                                 // Finger lifted - classify the gesture
                                 if (absX >= swipeMinPx && absX > absY) {
                                     // Horizontal swipe — change page
-                                    val direction = if (totalX > 0f) SwipeDirection.NEXT
+                                    val direction = if (totalX < 0f) SwipeDirection.NEXT
                                                     else SwipeDirection.PREVIOUS
                                     readerViewModel.onSwipe(direction, absX, density)
                                 } else if (!longPressProcessed && absX < swipeMinPx && absY < swipeMinPx) {
