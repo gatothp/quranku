@@ -600,7 +600,7 @@ fun ReaderScreen(
                                 // Finger lifted - classify the gesture
                                 if (absX >= swipeMinPx && absX > absY) {
                                     // Horizontal swipe — change page
-                                    val direction = if (totalX < 0f) SwipeDirection.NEXT
+                                    val direction = if (totalX > 0f) SwipeDirection.NEXT
                                                     else SwipeDirection.PREVIOUS
                                     readerViewModel.onSwipe(direction, absX, density)
                                 } else if (!longPressProcessed && absX < swipeMinPx && absY < swipeMinPx) {
