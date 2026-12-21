@@ -31,6 +31,9 @@
     <string name="settings_section_tilawah_progress">Progres Tilawah</string>
     <string name="settings_target_pages_per_day">Target halaman per hari</string>
     <string name="settings_today_progress">Progres hari ini</string>
+    <string name="settings_weekly_progress">Progres pekan ini</string>
+    <string name="settings_monthly_progress">Progres bulan ini</string>
+    <string name="settings_progress_error_min">Min. %1$d halaman</string>
 
     <!-- ── Common actions ───────────────────────────────────────────────── -->
     <string name="action_retry">Coba lagi</string>

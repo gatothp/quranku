@@ -147,6 +147,144 @@ class ReadingStatsRepositoryImpl(
     }
 
     /**
+     * Adjusts the weekly (band) progress by [delta] pages relative to [date].
+     *
+     * Positive delta: adds an event on the first day of [date]'s week band.
+     * If that day IS [date] (the band started today), the event also counts toward
+     * the daily total — unavoidable when the band is a single day.
+     *
+     * Negative delta: removes events within the current week band newest-first,
+     * preferring non-today events to preserve the daily total.
+     */
+    override suspend fun adjustWeeklyProgress(delta: Int, date: LocalDate): ReadingStats {
+        if (delta == 0) return statsFor(date)
+
+        if (delta > 0) {
+            recordReadingEvent(delta, bandStartDate(date))
+        } else {
+            removeEventsFromWeekBand(kotlin.math.abs(delta), date)
+        }
+        return statsFor(date)
+    }
+
+    /**
+     * Adjusts the monthly progress by [delta] pages relative to [date].
+     *
+     * Positive delta: adds an event on the 1st of [date]'s month. For bands 2–5
+     * the 1st is outside the current week band, so only the monthly total changes.
+     * For band 1 (days 1–7) the 1st is inside the current band and also increments
+     * the weekly total — this is an inherent limitation of the event-based model for
+     * the first week of the month.
+     *
+     * Negative delta: removes events within the month newest-first, preferring
+     * non-week-band events to preserve the weekly total.
+     */
+    override suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate): ReadingStats {
+        if (delta == 0) return statsFor(date)
+
+        if (delta > 0) {
+            recordReadingEvent(delta, date.withDayOfMonth(1))
+        } else {
+            removeEventsFromMonth(kotlin.math.abs(delta), date)
+        }
+        return statsFor(date)
+    }
+
+    // ── Private helpers ───────────────────────────────────────────────────────
+
+    /**
+     * Returns the first calendar date of the week band that contains [date].
+     * Band boundaries: 1, 8, 15, 22, 29.
+     */
+    private fun bandStartDate(date: LocalDate): LocalDate {
+        val day = date.dayOfMonth
+        val start = when {
+            day <= 7  -> 1
+            day <= 14 -> 8
+            day <= 21 -> 15
+            day <= 28 -> 22
+            else      -> 29
+        }
+        return date.withDayOfMonth(start)
+    }
+
+    /**
+     * Removes up to [toRemove] pages of events from the current week band of [date].
+     * Pass 1 targets non-today events (to preserve the daily total); pass 2 targets
+     * today's events only if the first pass fell short.
+     */
+    private suspend fun removeEventsFromWeekBand(toRemove: Int, date: LocalDate) {
+        val refBand   = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        val allEvents = eventDao.getAllEvents().sortedByDescending { it.id }
+        val deleted   = mutableSetOf<Long>()
+        var removed   = 0
+
+        fun inCurrentBand(d: LocalDate) =
+            d.year == date.year && d.month == date.month &&
+            ReadingStatsRepository.weekBand(d.dayOfMonth) == refBand
+
+        // Pass 1: non-today band events
+        for (event in allEvents) {
+            if (removed >= toRemove) break
+            val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
+            if (d == date) continue
+            if (!inCurrentBand(d)) continue
+            eventDao.deleteEvent(event.id)
+            deleted += event.id
+            removed += event.pagesRead
+        }
+        // Pass 2: today's events (UI validation should normally prevent reaching here)
+        if (removed < toRemove) {
+            for (event in allEvents) {
+                if (removed >= toRemove) break
+                if (event.id in deleted) continue
+                val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
+                if (d != date) continue
+                eventDao.deleteEvent(event.id)
+                removed += event.pagesRead
+            }
+        }
+    }
+
+    /**
+     * Removes up to [toRemove] pages of events from the current calendar month of [date].
+     * Pass 1 targets events outside the current week band (to preserve the weekly total);
+     * pass 2 targets week-band events if still needed.
+     */
+    private suspend fun removeEventsFromMonth(toRemove: Int, date: LocalDate) {
+        val refBand   = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        val allEvents = eventDao.getAllEvents().sortedByDescending { it.id }
+        val deleted   = mutableSetOf<Long>()
+        var removed   = 0
+
+        fun inCurrentMonth(d: LocalDate) = d.year == date.year && d.month == date.month
+        fun inCurrentBand(d: LocalDate)  = ReadingStatsRepository.weekBand(d.dayOfMonth) == refBand
+
+        // Pass 1: month events outside the current week band
+        for (event in allEvents) {
+            if (removed >= toRemove) break
+            val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
+            if (!inCurrentMonth(d)) continue
+            if (inCurrentBand(d)) continue          // skip week-band events
+            eventDao.deleteEvent(event.id)
+            deleted += event.id
+            removed += event.pagesRead
+        }
+        // Pass 2: week-band events (UI validation should normally prevent reaching here)
+        if (removed < toRemove) {
+            for (event in allEvents) {
+                if (removed >= toRemove) break
+                if (event.id in deleted) continue
+                val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
+                if (inCurrentMonth(d) && inCurrentBand(d)) {
+                    eventDao.deleteEvent(event.id)
+                    removed += event.pagesRead
+                }
+            }
+        }
+    }
+
+    /**
      * Caches one remote device's contribution. Keyed by device id; a newer upload from
      * the same device replaces its previous row. A contribution whose deviceId matches
      * this device is ignored (we represent ourselves via local events).

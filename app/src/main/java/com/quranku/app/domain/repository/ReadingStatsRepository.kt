@@ -83,6 +83,31 @@ interface ReadingStatsRepository {
     suspend fun adjustDailyProgress(delta: Int, date: LocalDate = LocalDate.now()): Int
 
     /**
+     * Adjusts the weekly (band) progress by [delta] pages relative to [date].
+     *
+     * For positive delta: records an event on the first day of [date]'s week band.
+     * For negative delta: removes events within the week band, preferring non-today
+     * events first to preserve the daily total where possible.
+     *
+     * Returns the updated [ReadingStats] after adjustment.
+     */
+    suspend fun adjustWeeklyProgress(delta: Int, date: LocalDate = LocalDate.now()): ReadingStats
+
+    /**
+     * Adjusts the monthly progress by [delta] pages relative to [date].
+     *
+     * For positive delta: records an event on the first day of [date]'s month.
+     * For bands 2–5 this date is outside the current week band, so weekly/daily
+     * totals are unaffected. For band 1 (days 1–7) the event also counts toward
+     * weekly (unavoidable in that period).
+     * For negative delta: removes events within the month, preferring non-week-band
+     * events first to preserve the weekly total where possible.
+     *
+     * Returns the updated [ReadingStats] after adjustment.
+     */
+    suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate = LocalDate.now()): ReadingStats
+
+    /**
      * Caches one remote device's contribution ([remote]) so it can be summed into
      * [statsFor]. Keyed by [SyncedReadingStats.deviceId]; a newer upload from the same
      * device replaces its previous row. A contribution whose deviceId matches this

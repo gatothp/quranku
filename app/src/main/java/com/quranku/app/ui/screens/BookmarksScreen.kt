@@ -272,6 +272,7 @@ fun BookmarkChecklistSheet(
     page: Int,
     bookmarks: List<BookmarkEntry>,
     onSetTilawah: (page: Int) -> Unit,
+    onUndoTilawah: (currentPage: Int, originalPage: Int) -> Unit,
     onUpdateUserPage: (bookmarkId: Long, page: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -294,7 +295,7 @@ fun BookmarkChecklistSheet(
             val originalPage = initialPages[entry.id]
             if (originalPage != null && originalPage != page) {
                 when (entry.type) {
-                    BookmarkType.TILAWAH -> onSetTilawah(originalPage)
+                    BookmarkType.TILAWAH -> onUndoTilawah(page, originalPage)
                     BookmarkType.USER    -> onUpdateUserPage(entry.id, originalPage)
                 }
             }

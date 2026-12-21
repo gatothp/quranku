@@ -22,6 +22,9 @@
     <string name="settings_section_tilawah_progress">Tilawah Progress</string>
     <string name="settings_target_pages_per_day">Target pages per day</string>
     <string name="settings_today_progress">Today progress</string>
+    <string name="settings_weekly_progress">Weekly progress</string>
+    <string name="settings_monthly_progress">Monthly progress</string>
+    <string name="settings_progress_error_min">Min. %1$d pages</string>
 
     <!-- ── Common actions ───────────────────────────────────────────────── -->
     <string name="action_retry">Retry</string>

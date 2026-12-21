@@ -128,6 +128,72 @@ class TodayProgressViewModel(
     }
 
     /**
+     * Adjusts this week's progress to [newProgress] pages.
+     *
+     * Applies the delta to the current week band. Non-today events are preferred
+     * when removing pages so that the daily total is preserved where possible.
+     * After adjustment, triggers StatisticsViewModel to refresh.
+     */
+    fun adjustWeeklyProgress(newProgress: Int, date: LocalDate = LocalDate.now()) {
+        viewModelScope.launch {
+            try {
+                _uiState.update { it.copy(isLoading = true, error = null) }
+
+                val currentStats = readingStatsRepository.statsFor(date)
+                val delta = newProgress - currentStats.weekly
+
+                if (delta != 0) {
+                    readingStatsRepository.adjustWeeklyProgress(delta, date)
+                }
+
+                _uiState.update { it.copy(isLoading = false, error = null) }
+                statsViewModelRef?.refreshStats()
+
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        error = e.message ?: "Failed to adjust weekly progress",
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Adjusts this month's progress to [newProgress] pages.
+     *
+     * Applies the delta to the current calendar month. Non-week-band events are
+     * preferred when removing pages so that the weekly total is preserved where
+     * possible. After adjustment, triggers StatisticsViewModel to refresh.
+     */
+    fun adjustMonthlyProgress(newProgress: Int, date: LocalDate = LocalDate.now()) {
+        viewModelScope.launch {
+            try {
+                _uiState.update { it.copy(isLoading = true, error = null) }
+
+                val currentStats = readingStatsRepository.statsFor(date)
+                val delta = newProgress - currentStats.monthly
+
+                if (delta != 0) {
+                    readingStatsRepository.adjustMonthlyProgress(delta, date)
+                }
+
+                _uiState.update { it.copy(isLoading = false, error = null) }
+                statsViewModelRef?.refreshStats()
+
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        error = e.message ?: "Failed to adjust monthly progress",
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * Clears any error message.
      */
     fun clearError() {

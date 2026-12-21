@@ -72,6 +72,8 @@ fun SettingsSheet(
     reciterKey: String = ReciterOption.ALAFASY.urlKey,
     targetPagesPerDay: Int = 10,
     currentDailyProgress: Int = 0,
+    currentWeeklyProgress: Int = 0,
+    currentMonthlyProgress: Int = 0,
     onAppLanguageChanged: (AppLanguage) -> Unit = {},
     onTranslationLanguageChanged: (String) -> Unit,
     onDarkModeChanged: (Boolean) -> Unit,
@@ -80,6 +82,8 @@ fun SettingsSheet(
     onReciterKeyChanged: (String) -> Unit = {},
     onTargetPagesPerDayChanged: (Int) -> Unit = {},
     onCurrentDailyProgressChanged: (Int) -> Unit = {},
+    onWeeklyProgressChanged: (Int) -> Unit = {},
+    onMonthlyProgressChanged: (Int) -> Unit = {},
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(
@@ -285,10 +289,23 @@ fun SettingsSheet(
                     .padding(bottom = 8.dp),
             )
 
-            // Today's progress
+            // Cross-field values for live validation
             var todayProgressText by remember(currentDailyProgress) {
                 mutableStateOf(currentDailyProgress.toString())
             }
+            var weeklyProgressText by remember(currentWeeklyProgress) {
+                mutableStateOf(currentWeeklyProgress.toString())
+            }
+            var monthlyProgressText by remember(currentMonthlyProgress) {
+                mutableStateOf(currentMonthlyProgress.toString())
+            }
+
+            val effectiveDaily   = todayProgressText.toIntOrNull()   ?: currentDailyProgress
+            val effectiveWeekly  = weeklyProgressText.toIntOrNull()  ?: currentWeeklyProgress
+            val weeklyError  = weeklyProgressText.toIntOrNull()?.let  { it < effectiveDaily  } ?: false
+            val monthlyError = monthlyProgressText.toIntOrNull()?.let { it < effectiveWeekly } ?: false
+
+            // Today's progress
             OutlinedTextField(
                 value = todayProgressText,
                 onValueChange = { v ->
@@ -298,6 +315,48 @@ fun SettingsSheet(
                     }
                 },
                 label = { Text(stringResource(R.string.settings_today_progress)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            )
+
+            // Weekly progress
+            OutlinedTextField(
+                value = weeklyProgressText,
+                onValueChange = { v ->
+                    weeklyProgressText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n >= effectiveDaily) onWeeklyProgressChanged(n)
+                    }
+                },
+                label = { Text(stringResource(R.string.settings_weekly_progress)) },
+                isError = weeklyError,
+                supportingText = if (weeklyError) {
+                    { Text(stringResource(R.string.settings_progress_error_min, effectiveDaily)) }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            )
+
+            // Monthly progress
+            OutlinedTextField(
+                value = monthlyProgressText,
+                onValueChange = { v ->
+                    monthlyProgressText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n >= effectiveWeekly) onMonthlyProgressChanged(n)
+                    }
+                },
+                label = { Text(stringResource(R.string.settings_monthly_progress)) },
+                isError = monthlyError,
+                supportingText = if (monthlyError) {
+                    { Text(stringResource(R.string.settings_progress_error_min, effectiveWeekly)) }
+                } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier

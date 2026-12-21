@@ -91,6 +91,17 @@ class BookmarkViewModel(
         }
     }
 
+    /**
+     * Undoes a Tilawah move made in the checklist sheet (user checked then unchecked).
+     * Restores Tilawah to [originalPage] and reverses any reading event that was recorded
+     * for the original forward move from [originalPage] to [currentPage].
+     */
+    fun undoTilawahMove(currentPage: Int, originalPage: Int) {
+        viewModelScope.launch {
+            bookmarkRepository.undoTilawahMove(currentPage, originalPage)
+        }
+    }
+
     // ── User bookmark operations ──────────────────────────────────────────────
 
     /**

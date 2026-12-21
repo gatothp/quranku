@@ -144,6 +144,18 @@ class BookmarkRepositoryImpl(
         return dao.getTilawahBookmark()!!.toEntry()
     }
 
+    override suspend fun undoTilawahMove(currentPage: Int, originalPage: Int) {
+        // Restore position without recording an event
+        updateTilawahPositionOnly(originalPage)
+        // Reverse the reading event that was recorded when the user clicked forward
+        if (currentPage > originalPage) {
+            readingStatsRepository.adjustDailyProgress(
+                delta = -(currentPage - originalPage),
+                date  = LocalDate.now()
+            )
+        }
+    }
+
     // ── User bookmark operations ──────────────────────────────────────────────
 
     override suspend fun addUserBookmark(page: Int, name: String?): AddUserResult {

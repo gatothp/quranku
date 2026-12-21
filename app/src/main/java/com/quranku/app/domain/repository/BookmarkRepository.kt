@@ -111,4 +111,14 @@ interface BookmarkRepository {
      * Naming rules applied to [name].
      */
     suspend fun updateTilawahPositionOnly(page: Int, name: String? = null): BookmarkEntry
+
+    /**
+     * Undoes a Tilawah move that was made in the same session (e.g. user checks then
+     * immediately unchecks in the bookmark checklist sheet).
+     *
+     * - Moves the Tilawah bookmark back to [originalPage] without recording an event.
+     * - If [currentPage] > [originalPage] (the original click was a forward move), subtracts
+     *   the previously recorded reading event so the stats are not double-counted.
+     */
+    suspend fun undoTilawahMove(currentPage: Int, originalPage: Int)
 }

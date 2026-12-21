@@ -721,7 +721,9 @@ fun QurankulApp() {
             translationFontSize = translationFontSize,
             reciterKey = reciterKey,
             targetPagesPerDay = targetPagesPerDay,
-            currentDailyProgress = todayProgressState.currentDailyProgress,
+            currentDailyProgress = statsState.daily,
+            currentWeeklyProgress = statsState.weekly,
+            currentMonthlyProgress = statsState.monthly,
             onAppLanguageChanged = { language ->
                 LocaleManager.apply(language)
                 // Force Activity recreation to apply new locale
@@ -747,6 +749,12 @@ fun QurankulApp() {
             },
             onCurrentDailyProgressChanged = { newProgress ->
                 todayProgressVm.adjustTodayProgress(newProgress)
+            },
+            onWeeklyProgressChanged = { newProgress ->
+                todayProgressVm.adjustWeeklyProgress(newProgress)
+            },
+            onMonthlyProgressChanged = { newProgress ->
+                todayProgressVm.adjustMonthlyProgress(newProgress)
             },
             onDismissRequest = { showSettingsSheet = false }
         )
@@ -779,6 +787,9 @@ fun QurankulApp() {
             bookmarks = bookmarkUiState.bookmarks,
             onSetTilawah = { page ->
                 bookmarkVm.setTilawahBookmark(page)
+            },
+            onUndoTilawah = { currentPage, originalPage ->
+                bookmarkVm.undoTilawahMove(currentPage, originalPage)
             },
             onUpdateUserPage = { bookmarkId, page ->
                 bookmarkVm.moveUserBookmark(bookmarkId, page)
