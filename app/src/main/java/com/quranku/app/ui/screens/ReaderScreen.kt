@@ -549,7 +549,7 @@ fun ReaderScreen(
                 // All in one pointerInput to avoid event consumption conflicts
                 .pointerInput(page) {
                     val swipeMinPx = 80.dp.toPx()
-                    val longPressDurationMs = 500L
+                    val longPressDurationMs = 700L
                     
                     awaitEachGesture {
                         val downEvent = awaitFirstDown(requireUnconsumed = false)

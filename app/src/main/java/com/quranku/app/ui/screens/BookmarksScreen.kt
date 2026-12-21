@@ -276,7 +276,6 @@ fun BookmarkChecklistSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val scope = rememberCoroutineScope()
 
     // Green color matching Help/Settings screens
     val greenColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
@@ -285,20 +284,26 @@ fun BookmarkChecklistSheet(
         Color(0xFF81C784) // Light Green for dark mode
     }
 
-    // Track which bookmarks are "set" for this page
-    val bookmarksOnPage = remember(page, bookmarks) {
-        bookmarks.filter { it.page == page }.toSet()
-    }
+    // Capture each bookmark's original page when the sheet first opens.
+    // Used to restore the page when the user undoes a selection.
+    val initialPages = remember { bookmarks.associate { it.id to it.page } }
 
     fun toggleBookmark(entry: BookmarkEntry) {
         if (entry.page == page) {
-            // Already on this page, don't need to change
-            return
-        }
-        // Move bookmark to current page
-        when (entry.type) {
-            BookmarkType.TILAWAH -> onSetTilawah(page)
-            BookmarkType.USER    -> onUpdateUserPage(entry.id, page)
+            // Bookmark is already on this page — undo: restore original page if it was different
+            val originalPage = initialPages[entry.id]
+            if (originalPage != null && originalPage != page) {
+                when (entry.type) {
+                    BookmarkType.TILAWAH -> onSetTilawah(originalPage)
+                    BookmarkType.USER    -> onUpdateUserPage(entry.id, originalPage)
+                }
+            }
+        } else {
+            // Move bookmark to the current page
+            when (entry.type) {
+                BookmarkType.TILAWAH -> onSetTilawah(page)
+                BookmarkType.USER    -> onUpdateUserPage(entry.id, page)
+            }
         }
     }
 
@@ -339,14 +344,14 @@ fun BookmarkChecklistSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { if (!isOnPage) toggleBookmark(entry) }
+                            .clickable { toggleBookmark(entry) }
                             .padding(vertical = 8.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        androidx.compose.material3.Checkbox(
+                        Checkbox(
                             checked = isOnPage,
-                            onCheckedChange = { if (!isOnPage) toggleBookmark(entry) },
+                            onCheckedChange = { toggleBookmark(entry) },
                             colors = androidx.compose.material3.CheckboxDefaults.colors(
                                 checkedColor = greenColor,
                                 uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -373,14 +378,6 @@ fun BookmarkChecklistSheet(
                         }
                     }
                 }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            TextButton(
-                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(stringResource(R.string.bookmark_action_done))
             }
         }
     }

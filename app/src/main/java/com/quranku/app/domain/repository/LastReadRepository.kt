@@ -23,6 +23,7 @@ interface LastReadRepository {
      * Records [page] as the last-read page.
      *
      * - If [page] matches the most-recently saved page, no new record is written (no-op).
+     * - Deletes the entry for [page - 1] if present (prevents consecutive pages accumulating).
      * - Otherwise inserts a new row with the current timestamp.
      * - Trims the table to at most [MAX_ENTRIES] rows (oldest deleted first).
      */

@@ -53,7 +53,7 @@ class LastReadViewModel(
             .launchIn(viewModelScope)
     }
 
-    /** Saves [page] as the current last-read page. Called on every page visit. */
+    /** Saves [page] as the current last-read page. Called when the user exits the reader. */
     fun save(page: Int) {
         viewModelScope.launch {
             lastReadRepository.save(page)

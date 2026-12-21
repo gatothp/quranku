@@ -14,10 +14,11 @@ import kotlinx.coroutines.flow.map
  *
  * Behaviour:
  * 1. [save] is a no-op when [page] equals the most-recently saved page.
- * 2. If [page] exists elsewhere in the list (older entry), delete it first.
- * 3. Insert a new row with the current timestamp (moves page to most-recent).
- * 4. Trim to at most [MAX_ENTRIES] rows by deleting the oldest entry if needed.
- * 5. [list] exposes a reactive Flow ordered by most-recent first.
+ * 2. If [page - 1] exists in the list, delete it (prevents consecutive pages accumulating).
+ * 3. If [page] exists elsewhere in the list (older entry), delete it first.
+ * 4. Insert a new row with the current timestamp (moves page to most-recent).
+ * 5. Trim to at most [MAX_ENTRIES] rows by deleting the oldest entry if needed.
+ * 6. [list] exposes a reactive Flow ordered by most-recent first.
  */
 class LastReadRepositoryImpl(
     private val dao: LastReadDao
@@ -30,6 +31,10 @@ class LastReadRepositoryImpl(
         // No-op for consecutive same-page saves (avoid duplicate timestamps)
         val mostRecent = dao.getMostRecent()
         if (mostRecent != null && mostRecent.pageNumber == page) return
+
+        // Delete the immediately preceding page (page - 1) to avoid consecutive pages accumulating.
+        // e.g. list has [20, 100]; saving page 21 removes 20, leaving [21, 100].
+        if (page > 1) dao.deleteByPage(page - 1)
 
         // Delete any older entry with the same page number to avoid duplicates
         dao.deleteByPage(page)

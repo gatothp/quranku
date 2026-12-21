@@ -252,12 +252,22 @@ fun QurankulApp() {
         }
     }
     LaunchedEffect(readerState.currentPage) {
-        lastReadVm.save(readerState.currentPage)
         // Reload stats — a Tilawah advance may have just been recorded
         statisticsVm.loadStats()
         // Sync last page to Firestore so other devices follow along
         if (syncState.isSignedIn) {
             syncVm.triggerLastPageSync(readerState.currentPage)
+        }
+    }
+
+    // Save last-read page only when the user exits the reader, not on every page flip.
+    // e.g. reading pages 18→22 then leaving records page 22, keeping existing entries intact.
+    val previousScreen = remember { mutableStateOf(currentScreen) }
+    LaunchedEffect(currentScreen) {
+        val prev = previousScreen.value
+        previousScreen.value = currentScreen
+        if (prev == Screen.READER && currentScreen != Screen.READER) {
+            lastReadVm.save(readerState.currentPage)
         }
     }
 
