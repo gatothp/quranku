@@ -12,11 +12,12 @@ local.properties
 .DS_Store
 
 # Generated
-app/src/main/assets/quran_index.json
+app/src/debug/assets/files/mushaf/madinah_v2/quran_index.json
 
 # Keystore
 *.jks
 *.keystore
+keystore.properties
 
 # Mushaf image assets (large binary files, managed outside version control)
 files/

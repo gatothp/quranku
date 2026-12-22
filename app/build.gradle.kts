@@ -28,7 +28,31 @@ tasks.whenTaskAdded {
     }
 }
 
+// ── Release signing ───────────────────────────────────────────────────────────
+// Copy keystore.properties.template → keystore.properties and fill in values.
+// keystore.properties and *.jks are git-ignored; never commit them.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps: Map<String, String> = if (keystorePropsFile.exists()) {
+    keystorePropsFile.readLines()
+        .filter { "=" in it && !it.trimStart().startsWith("#") }
+        .associate { line ->
+            val (k, v) = line.split("=", limit = 2)
+            k.trim() to v.trim()
+        }
+} else emptyMap()
+
 android {
+    if (keystoreProps.isNotEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile     = file(keystoreProps["storeFile"]!!)
+                storePassword = keystoreProps["storePassword"]!!
+                keyAlias      = keystoreProps["keyAlias"]!!
+                keyPassword   = keystoreProps["keyPassword"]!!
+            }
+        }
+    }
+
     namespace = "com.quranku.app"
     compileSdk = 35
 
@@ -53,6 +77,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -89,10 +114,27 @@ android {
     testOptions {
         unitTests.all {
             it.useJUnitPlatform() // enables Kotest JUnit 5 runner
-            // Make the main assets directory available to JVM unit tests via getResourceAsStream.
-            // This allows tests to load quran_index.json without Android instrumentation.
-            it.classpath += files("src/main/assets")
+            // Make both main and debug assets directories available to JVM unit tests.
+            // quran_index.json lives in src/debug/assets (debug-only source set) so both
+            // directories are needed to make all test resources accessible.
+            it.classpath += files("src/main/assets", "src/debug/assets")
         }
+    }
+
+    // ── Play Asset Delivery packs ─────────────────────────────────────────────
+    // quran_assets  : fast-follow   – page images + bbox.json + quran_index.json
+    // translation_en: on-demand     – English (Sahih International) translation
+    // translation_id: on-demand     – Indonesian (Kemenag) translation
+    assetPacks += setOf(":quran_assets", ":translation_en", ":translation_id")
+}
+
+// ── Asset pack sync ───────────────────────────────────────────────────────────
+// Before every bundle (AAB), assemble (APK), or asset-pack packaging task,
+// populate the quran_assets module by syncing files from the development asset
+// source directory. The Sync task is incremental — only changed files are copied.
+tasks.configureEach {
+    if (name.startsWith("bundle") || name.startsWith("assemble") || name.startsWith("assetPack")) {
+        dependsOn(":quran_assets:syncAssets")
     }
 }
 
@@ -138,6 +180,8 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.googleid)
+    // Play Asset Delivery
+    implementation(libs.play.asset.delivery)
 
     // ── Unit tests ──────────────────────────────────────────────────────────
     testImplementation(libs.junit)

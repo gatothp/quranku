@@ -45,6 +45,8 @@ sealed interface SingleAyatUiState {
      * Arabic surat name, ayat number, and the page on which the ayat begins.
      * [translationText] is the full Indonesian Kemenag translation paragraph.
      * [page] enables the "Open page" action (Requirement 8.4).
+     * [canNavigatePrevious] is true when ayat > 1.
+     * [canNavigateNext] is true when ayat < the last ayat in the surat.
      */
     data class Success(
         val surat: Int,
@@ -53,7 +55,9 @@ sealed interface SingleAyatUiState {
         val ayat: Int,
         val page: Int,                         // page on which the ayat begins (Ayat_Index)
         val translationText: String,
-        val arabicText: String?                // Uthmani Arabic text; null if not found
+        val arabicText: String?,               // Uthmani Arabic text; null if not found
+        val canNavigatePrevious: Boolean = false,
+        val canNavigateNext: Boolean = false,
     ) : SingleAyatUiState
 
     /**
@@ -61,13 +65,17 @@ sealed interface SingleAyatUiState {
      * The UI shows a message indicating that the translation is unavailable.
      *
      * Still provides surat / ayat / page so an "Open page" action can remain available.
+     * [canNavigatePrevious] and [canNavigateNext] enable tray navigation even when the
+     * translation is missing.
      */
     data class Unavailable(
         val surat: Int,
         val indonesianSuratName: String,
         val arabicSuratName: String,           // Arabic transliterated name from index
         val ayat: Int,
-        val page: Int
+        val page: Int,
+        val canNavigatePrevious: Boolean = false,
+        val canNavigateNext: Boolean = false,
     ) : SingleAyatUiState
 
     /**
@@ -189,6 +197,7 @@ class TranslationViewModel(
 
             // Load the translation text; unavailable if file missing (Requirement 8.5)
             val textResult = translationRepository.ayatText(surat, ayat)
+            val maxAyat = indexRepository.maxAyat(surat)
             _singleAyatState.value = if (textResult.isSuccess) {
                 SingleAyatUiState.Success(
                     surat = surat,
@@ -197,7 +206,9 @@ class TranslationViewModel(
                     ayat = ayat,
                     page = page,
                     translationText = textResult.getOrThrow(),
-                    arabicText = arabicTextRepository.arabicText(surat, ayat)
+                    arabicText = arabicTextRepository.arabicText(surat, ayat),
+                    canNavigatePrevious = ayat > 1,
+                    canNavigateNext = maxAyat > 0 && ayat < maxAyat,
                 )
             } else {
                 SingleAyatUiState.Unavailable(
@@ -205,7 +216,9 @@ class TranslationViewModel(
                     indonesianSuratName = suratName,
                     arabicSuratName = arabicName,
                     ayat = ayat,
-                    page = page
+                    page = page,
+                    canNavigatePrevious = ayat > 1,
+                    canNavigateNext = maxAyat > 0 && ayat < maxAyat,
                 )
             }
         }
@@ -260,6 +273,37 @@ class TranslationViewModel(
 
             _pageTranslationState.value = PageTranslationUiState.Success(items)
         }
+    }
+
+    /**
+     * Returns the current surat/ayat from [singleAyatState], or null when the state
+     * does not carry a valid ayat reference (e.g. Loading or Error).
+     */
+    private fun currentSuratAyat(): Pair<Int, Int>? = when (val s = _singleAyatState.value) {
+        is SingleAyatUiState.Success     -> Pair(s.surat, s.ayat)
+        is SingleAyatUiState.Unavailable -> Pair(s.surat, s.ayat)
+        else                             -> null
+    }
+
+    /**
+     * Navigates to the next ayat within the same surat (ayat + 1).
+     * No-op when already at the last ayat or when [singleAyatState] is not a
+     * [SingleAyatUiState.Success] or [SingleAyatUiState.Unavailable].
+     */
+    fun navigateNextAyat() {
+        val (surat, ayat) = currentSuratAyat() ?: return
+        val maxAyat = indexRepository.maxAyat(surat)
+        if (maxAyat > 0 && ayat < maxAyat) loadSingleAyat(surat, ayat + 1)
+    }
+
+    /**
+     * Navigates to the previous ayat within the same surat (ayat - 1).
+     * No-op when already at the first ayat or when [singleAyatState] is not a
+     * [SingleAyatUiState.Success] or [SingleAyatUiState.Unavailable].
+     */
+    fun navigatePreviousAyat() {
+        val (surat, ayat) = currentSuratAyat() ?: return
+        if (ayat > 1) loadSingleAyat(surat, ayat - 1)
     }
 
     /**

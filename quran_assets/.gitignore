@@ -1,0 +1,5 @@
+# These files are populated at build time by the syncAssets Gradle task.
+# Do not commit them — they are synced from app/src/main/assets/files/mushaf/madinah_v2/.
+src/main/assets/images/
+src/main/assets/bbox.json
+src/main/assets/quran_index.json

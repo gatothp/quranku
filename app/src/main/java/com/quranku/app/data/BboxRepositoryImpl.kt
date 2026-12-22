@@ -8,9 +8,13 @@ import org.json.JSONObject
 /**
  * Asset-backed implementation of [BboxRepository].
  *
- * Loads `assets/files/bbox.json` on first access and caches the parsed result in memory
- * for the lifetime of the process. The JSON is parsed using [org.json.JSONObject] which
- * is built into Android — no additional dependencies required.
+ * On first access the bbox data is loaded and cached for the lifetime of the process.
+ *
+ * **Source priority:**
+ * 1. Play Asset Delivery pack (`{packPath}/bbox.json`) — used in production when the
+ *    `quran_assets` pack is installed. [packPathProvider] returns the pack's assets root.
+ * 2. Bundled assets (`assets/files/bbox.json`) — fallback for development builds that run
+ *    without a locally installed PAD pack.
  *
  * JSON format:
  * ```json
@@ -27,7 +31,8 @@ import org.json.JSONObject
  * Requirements: 1.1, 1.2, 1.3, 2.3, 2.4
  */
 class BboxRepositoryImpl(
-    private val context: Context
+    private val context: Context,
+    private val packPathProvider: () -> String? = { null },
 ) : BboxRepository {
 
     /** Cached index: page number (1-based) → list of AyatBbox records. Null until first access. */
@@ -58,9 +63,14 @@ class BboxRepositoryImpl(
     private fun ensureLoaded() {
         if (index != null) return
         index = try {
-            val json = context.assets.open("files/bbox.json")
-                .bufferedReader()
-                .use { it.readText() }
+            val packPath = packPathProvider()
+            val json = if (packPath != null) {
+                // Production: read from installed PAD pack
+                java.io.File("$packPath/${AssetPackRepositoryImpl.PACK_FILE_BBOX}").readText()
+            } else {
+                // Development fallback: read from bundled assets
+                context.assets.open("files/mushaf/madinah_v2/bbox.json").bufferedReader().use { it.readText() }
+            }
             parseBboxJson(json)
         } catch (_: Exception) {
             // Any I/O or parse exception → empty index (Requirement 1.2)

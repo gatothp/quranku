@@ -128,6 +128,8 @@
     <string name="translation_ayat_copied_toast">%1$s %2$d copied</string>
     <string name="translation_loading_single_desc">Loading translation</string>
     <string name="translation_no_ayats_for_page">No ayats found for page %1$d.</string>
+    <string name="translation_navigate_previous_ayat_desc">Previous ayat</string>
+    <string name="translation_navigate_next_ayat_desc">Next ayat</string>
 
     <!-- ── AudioRangeSheet ──────────────────────────────────────────────── -->
     <string name="audio_range_title">Play Recitation</string>

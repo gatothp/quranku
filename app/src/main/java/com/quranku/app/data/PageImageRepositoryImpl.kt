@@ -13,17 +13,21 @@ import java.io.FileNotFoundException
 /**
  * Asset-backed implementation of [PageImageRepository].
  *
- * Supports two edition layouts detected automatically at runtime:
+ * **Source priority for [loadPage]:**
+ * 1. Play Asset Delivery pack — used in production when [packPathProvider] returns a path.
+ *    Images are stored flat as `{packPath}/images/p001.jpg` … `p604.jpg`.
+ * 2. Bundled assets — fallback for development builds without a locally installed PAD pack.
+ *    Supports two bundled layouts (detected automatically at runtime):
  *
- * - **Juz-folder layout** (e.g. `madinah`):
- *     `files/mushaf/{edition}/juz-{NN}/{page}.png`
- *     Pages 1–81 use a 2-digit filename; pages 82–604 use a 3-digit filename.
+ *    - **Juz-folder layout** (e.g. `madinah`):
+ *        `files/mushaf/{edition}/juz-{NN}/{page}.png`
+ *        Pages 1–81 use a 2-digit filename; pages 82–604 use a 3-digit filename.
  *
- * - **Flat layout** (e.g. `madinah_v2`):
- *     `files/mushaf/{edition}/p{NNN}.jpg`
- *     All 604 pages sit directly in the edition folder, named `p001.jpg`…`p604.jpg`.
+ *    - **Flat layout** (e.g. `madinah_v2`):
+ *        `files/mushaf/{edition}/p{NNN}.jpg`
+ *        All 604 pages sit directly in the edition folder, named `p001.jpg`…`p604.jpg`.
  *
- * [availableEditions] discovers both layout types by listing `files/mushaf/` and accepting
+ * [availableEditions] discovers bundled layout types by listing `files/mushaf/` and accepting
  * any entry that is either a directory with subdirectories (juz-folder) **or** a directory
  * whose first entry matches the flat `p001.jpg` naming pattern.
  *
@@ -31,14 +35,32 @@ import java.io.FileNotFoundException
  */
 class PageImageRepositoryImpl(
     private val context: Context,
-    private val indexRepository: QuranIndexRepository
+    private val indexRepository: QuranIndexRepository,
+    private val packPathProvider: () -> String? = { null },
 ) : PageImageRepository {
 
     // Cache layout detection per edition to avoid repeated assets.list() calls
-    private val layoutCache = mutableMapOf<String, Boolean>() // true = flat layout
+    private enum class EditionLayout { IMAGES_DIR, FLAT, JUZ_FOLDER }
+    private val layoutCache = mutableMapOf<String, EditionLayout>()
 
-    private fun isFlat(edition: String): Boolean =
-        layoutCache.getOrPut(edition) { isFlatLayout(edition, context) }
+    private fun detectLayout(edition: String): EditionLayout =
+        layoutCache.getOrPut(edition) { detectLayoutUncached(edition) }
+
+    private fun detectLayoutUncached(edition: String): EditionLayout {
+        val entries = try {
+            context.assets.list("files/mushaf/$edition") ?: emptyArray()
+        } catch (_: Exception) {
+            emptyArray()
+        }
+        return when {
+            // New canonical layout: images/ subdirectory alongside bbox.json + quran_index.json
+            entries.contains("images")                              -> EditionLayout.IMAGES_DIR
+            // Legacy flat layout: p001.jpg … p604.jpg directly in the edition folder
+            entries.any { it.startsWith("p") && it.endsWith(".jpg") } -> EditionLayout.FLAT
+            // Original juz-folder layout: juz-01/, juz-02/, …
+            else                                                    -> EditionLayout.JUZ_FOLDER
+        }
+    }
 
     // ── Path resolution (pure) ────────────────────────────────────────────────
 
@@ -117,11 +139,18 @@ class PageImageRepositoryImpl(
         if (page < 1 || page > 604) {
             return Result.failure(IllegalArgumentException("Page $page is out of range 1..604"))
         }
-        return if (isFlat(edition)) {
-            val paddedPage = page.toString().padStart(3, '0')
-            Result.success("files/mushaf/$edition/p$paddedPage.jpg")
-        } else {
-            buildPath(edition, page, indexRepository)
+        return when (detectLayout(edition)) {
+            EditionLayout.IMAGES_DIR -> {
+                // Canonical layout: files/mushaf/{edition}/images/p{NNN}.jpg
+                val paddedPage = page.toString().padStart(3, '0')
+                Result.success("files/mushaf/$edition/images/p$paddedPage.jpg")
+            }
+            EditionLayout.FLAT -> {
+                // Legacy flat layout: files/mushaf/{edition}/p{NNN}.jpg
+                val paddedPage = page.toString().padStart(3, '0')
+                Result.success("files/mushaf/$edition/p$paddedPage.jpg")
+            }
+            EditionLayout.JUZ_FOLDER -> buildPath(edition, page, indexRepository)
         }
     }
 
@@ -129,6 +158,18 @@ class PageImageRepositoryImpl(
 
     override suspend fun loadPage(edition: String, page: Int): Result<PageImage> =
         withContext(Dispatchers.IO) {
+            if (page < 1 || page > 604) {
+                return@withContext Result.failure(
+                    IllegalArgumentException("Page $page is out of range 1..604")
+                )
+            }
+
+            val packPath = packPathProvider()
+            if (packPath != null) {
+                return@withContext loadFromPack(packPath, page)
+            }
+
+            // ── Bundled assets fallback (development) ─────────────────────────
             val path = resolvePathWithContext(edition, page)
                 .getOrElse { cause -> return@withContext Result.failure(cause) }
 
@@ -160,6 +201,30 @@ class PageImageRepositoryImpl(
             Result.success(PageImage(page = page, bitmap = bitmap.asImageBitmap()))
         }
 
+    /**
+     * Loads a page image from an installed PAD pack.
+     *
+     * Images are stored flat at `{packPath}/images/p{NNN}.jpg` per the canonical
+     * pack layout defined in [AssetPackRepositoryImpl.Companion].
+     */
+    private fun loadFromPack(packPath: String, page: Int): Result<PageImage> {
+        val relativePath = AssetPackRepositoryImpl.packImagePath(page)
+        val file = java.io.File("$packPath/$relativePath")
+        return try {
+            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                ?: return Result.failure(
+                    IllegalStateException(
+                        "BitmapFactory returned null for page $page (pack path: $file)"
+                    )
+                )
+            Result.success(PageImage(page = page, bitmap = bitmap.asImageBitmap()))
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException("Failed to load page $page from pack: $file", e)
+            )
+        }
+    }
+
     // ── Edition discovery (I/O) ───────────────────────────────────────────────
 
     /**
@@ -183,11 +248,18 @@ class PageImageRepositoryImpl(
                     try {
                         val children = context.assets.list("files/mushaf/$entry")
                             ?: return@filter false
-                        val hasJuz  = children.any { it.startsWith("juz-") }
-                        val hasFlat = children.any { it.startsWith("p") && it.endsWith(".jpg") }
+                        val hasImages = children.contains("images")
+                        val hasJuz    = children.any { it.startsWith("juz-") }
+                        val hasFlat   = children.any { it.startsWith("p") && it.endsWith(".jpg") }
                         // Warm the layout cache while we already have the listing
-                        if (hasJuz || hasFlat) layoutCache[entry] = hasFlat
-                        hasJuz || hasFlat
+                        if (hasImages || hasJuz || hasFlat) {
+                            layoutCache[entry] = when {
+                                hasImages -> EditionLayout.IMAGES_DIR
+                                hasFlat   -> EditionLayout.FLAT
+                                else      -> EditionLayout.JUZ_FOLDER
+                            }
+                        }
+                        hasImages || hasJuz || hasFlat
                     } catch (_: Exception) {
                         false
                     }

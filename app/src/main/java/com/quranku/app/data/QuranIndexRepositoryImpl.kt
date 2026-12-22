@@ -16,9 +16,13 @@ import kotlinx.coroutines.withContext
 /**
  * Asset-backed implementation of [QuranIndexRepository].
  *
- * On first call to [load], reads `quran_index.json` from the bundled assets and delegates
- * index construction to [QuranIndexBuilder.buildFromJson]. Subsequent calls return the
- * cached [QuranIndex] without re-reading the asset.
+ * On first call to [load], invokes [jsonProvider] to obtain the `quran_index.json` text
+ * and delegates index construction to [QuranIndexBuilder.buildFromJson]. Subsequent calls
+ * return the cached [QuranIndex] without re-reading.
+ *
+ * The default [jsonProvider] reads directly from the app's bundled assets, which is
+ * correct for development builds running without Play Asset Delivery packs. Production
+ * builds override the provider to read from the installed PAD `quran_assets` pack path.
  *
  * All query methods are pure lookups against the cached indices and are safe to call from
  * any thread after [load] has been awaited.
@@ -26,7 +30,10 @@ import kotlinx.coroutines.withContext
  * Requirements: 4.1, 4.3, 5.2, 7.1, 7.3, 7.4, 8.4, 8.6
  */
 class QuranIndexRepositoryImpl(
-    private val context: Context
+    private val context: Context,
+    private val jsonProvider: suspend () -> String = {
+        context.assets.open("files/mushaf/madinah_v2/quran_index.json").bufferedReader().use { it.readText() }
+    },
 ) : QuranIndexRepository {
 
     // ── Cached state ──────────────────────────────────────────────────────────
@@ -47,9 +54,7 @@ class QuranIndexRepositoryImpl(
         return loadMutex.withLock {
             cachedIndex?.let { return it }
             val built = withContext(Dispatchers.IO) {
-                val jsonText = context.assets.open("quran_index.json")
-                    .bufferedReader()
-                    .use { it.readText() }
+                val jsonText = jsonProvider()
                 QuranIndexBuilder.buildFromJson(jsonText)
             }
             cachedIndex = built

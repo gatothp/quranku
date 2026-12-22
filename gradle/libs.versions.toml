@@ -21,6 +21,7 @@ firebaseBom = "33.7.0"
 googleServices = "4.4.2"
 credentialsManager = "1.3.0"
 googleid = "1.1.1"
+playAssetDelivery = "2.3.0"
 
 [libraries]
 # AndroidX core
@@ -77,6 +78,9 @@ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentialsManager" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentialsManager" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+
+# Play Asset Delivery
+play-asset-delivery = { group = "com.google.android.play", name = "asset-delivery", version.ref = "playAssetDelivery" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

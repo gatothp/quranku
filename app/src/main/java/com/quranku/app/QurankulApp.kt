@@ -38,6 +38,7 @@ import com.quranku.app.ui.screens.HomeScreen
 import com.quranku.app.ui.screens.LastReadScreen
 import com.quranku.app.ui.screens.ReaderScreen
 import com.quranku.app.ui.screens.SearchScreen
+import com.quranku.app.ui.screens.SetupScreen
 import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
 import com.quranku.app.ui.screens.SuratJuzScreen
@@ -52,6 +53,7 @@ import com.quranku.app.viewmodel.LongPressAyatViewModel
 import com.quranku.app.viewmodel.NavigationViewModel
 import com.quranku.app.viewmodel.ReaderViewModel
 import com.quranku.app.viewmodel.SearchViewModel
+import com.quranku.app.viewmodel.SetupViewModel
 import com.quranku.app.viewmodel.StatisticsViewModel
 import com.quranku.app.viewmodel.SyncViewModel
 import com.quranku.app.viewmodel.TranslationViewModel
@@ -73,6 +75,7 @@ import kotlinx.coroutines.withContext
  *   surfaces that replace the Reader temporarily.
  */
 private enum class Screen {
+    SETUP,
     HOME,
     READER,
     FAVORITES,
@@ -167,6 +170,10 @@ fun QurankulApp() {
     val todayProgressVm: TodayProgressViewModel = viewModel(factory = factory)
     val todayProgressState by todayProgressVm.uiState.collectAsState()
 
+    // ── Setup / first-run ─────────────────────────────────────────────────────
+    val setupVm: SetupViewModel = viewModel(factory = factory)
+    val setupUiState by setupVm.uiState.collectAsState()
+
     // Connect TodayProgressViewModel to StatisticsViewModel so stats refresh when progress changes
     LaunchedEffect(Unit) {
         todayProgressVm.setStatisticsViewModel(statisticsVm)
@@ -184,7 +191,16 @@ fun QurankulApp() {
     (app.translationRepository as? com.quranku.app.data.TranslationRepositoryImpl)?.language = translationLanguage
 
     // ── Navigation state ──────────────────────────────────────────────────────
-    var currentScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    var currentScreen by rememberSaveable { mutableStateOf(Screen.SETUP) }
+
+    // Navigate out of setup when complete (or when already set up on a re-launch)
+    LaunchedEffect(setupUiState.phase) {
+        if (setupUiState.phase == com.quranku.app.viewmodel.SetupPhase.DONE &&
+            currentScreen == Screen.SETUP
+        ) {
+            currentScreen = Screen.HOME
+        }
+    }
 
     // ── Overlay visibility flags ──────────────────────────────────────────────
     var showTranslationSheet  by remember { mutableStateOf(false) }
@@ -204,13 +220,16 @@ fun QurankulApp() {
 
     // ── Available editions state (loaded once) ────────────────────────────────
     var availableEditions by remember { mutableStateOf(listOf<String>()) }
-    LaunchedEffect(Unit) {
-        // Load the index first — all query methods depend on it
-        app.quranIndexRepository.load()
-        indexLoaded = true
-        // Then load available editions
-        val editions = app.pageImageRepository.availableEditions()
-        availableEditions = editions
+    LaunchedEffect(setupUiState.phase) {
+        // The quran index (and editions list) can only be loaded after setup completes,
+        // because quran_index.json lives in the PAD 'quran_assets' pack.
+        // For returning users the phase resolves to DONE in < 100 ms, so the delay is imperceptible.
+        if (setupUiState.phase == com.quranku.app.viewmodel.SetupPhase.DONE) {
+            app.quranIndexRepository.load()
+            indexLoaded = true
+            val editions = app.pageImageRepository.availableEditions()
+            availableEditions = editions
+        }
     }
 
     // ── Page image loading ────────────────────────────────────────────────────
@@ -648,6 +667,18 @@ fun QurankulApp() {
             HelpScreen(
                 onDismiss = { currentScreen = Screen.HOME },
                 modifier  = Modifier.fillMaxSize(),
+            )
+        }
+
+        Screen.SETUP -> {
+            SetupScreen(
+                uiState             = setupUiState,
+                onToggleTranslation = { packName, selected ->
+                    setupVm.toggleTranslation(packName, selected)
+                },
+                onRetryAssets       = { setupVm.retryAssetsDownload() },
+                onProceed           = { setupVm.proceed() },
+                modifier            = Modifier.fillMaxSize(),
             )
         }
     }

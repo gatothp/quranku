@@ -5,6 +5,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import com.quranku.app.R
 import com.quranku.app.data.ArabicTextRepositoryImpl
+import com.quranku.app.data.AssetPackRepositoryImpl
 import com.quranku.app.data.AudioRepositoryImpl
 import com.quranku.app.data.BboxRepositoryImpl
 import com.quranku.app.data.BookmarkRepositoryImpl
@@ -19,6 +20,7 @@ import com.quranku.app.data.TranslationRepositoryImpl
 import com.quranku.app.data.datastore.SettingsRepositoryImpl
 import com.quranku.app.data.room.AppDatabase
 import com.quranku.app.domain.repository.ArabicTextRepository
+import com.quranku.app.domain.repository.AssetPackRepository
 import com.quranku.app.domain.repository.AudioRepository
 import com.quranku.app.domain.repository.AuthRepository
 import com.quranku.app.domain.repository.BboxRepository
@@ -58,12 +60,12 @@ class QurankulApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Pre-load the Quran index eagerly at app startup so it is guaranteed to be ready
-        // before any ViewModel or Repository attempts to call query methods on it.
-        appScope.launch {
-            quranIndexRepository.load()
-        }
+        // The quran index is loaded lazily after setup completes (see QurankulApp.kt),
+        // because quran_index.json lives in the PAD 'quran_assets' pack which may not
+        // be installed on first run. The index load is deferred until SetupPhase.DONE.
+
         // Ensure the mandatory Tilawah bookmark always exists from first launch.
+        // BookmarkRepository does not depend on the quran index so it is safe to run eagerly.
         appScope.launch {
             bookmarkRepository.ensureTilawahExists()
         }
@@ -90,7 +92,20 @@ class QurankulApplication : Application() {
 
     /** Quran index (surat/ayat/juz/page reference data). Requirements: 4.3, 5.2, 7.3, 7.4 */
     val quranIndexRepository: QuranIndexRepository by lazy {
-        QuranIndexRepositoryImpl(this)
+        QuranIndexRepositoryImpl(
+            context      = this,
+            jsonProvider = {
+                // Production: read from the installed PAD 'quran_assets' pack.
+                // Development fallback: read from bundled assets when the pack is not installed
+                // (e.g. Android Studio debug builds without local PAD testing enabled).
+                val packPath = assetPackRepository.assetsPackPath()
+                if (packPath != null) {
+                    java.io.File("$packPath/quran_index.json").readText()
+                } else {
+                    assets.open("quran_index.json").bufferedReader().use { it.readText() }
+                }
+            }
+        )
     }
 
     /** Persisted scalar reader settings (last page, dark mode, active edition). Req: 1.5, 9.5 */
@@ -124,25 +139,30 @@ class QurankulApplication : Application() {
     }
 
     /**
-     * Page image loading and path resolution from bundled assets.
-     * Depends on [quranIndexRepository] for juz-folder lookup.
+     * Page image loading and path resolution.
+     * Production: reads from the installed PAD 'quran_assets' pack.
+     * Development: falls back to bundled assets when the pack is not installed.
      * Requirements: 1.2, 7.1, 7.2, 9.1
      */
     val pageImageRepository: PageImageRepository by lazy {
         PageImageRepositoryImpl(
-            context = this,
-            indexRepository = quranIndexRepository
+            context          = this,
+            indexRepository  = quranIndexRepository,
+            packPathProvider = { assetPackRepository.assetsPackPath() },
         )
     }
 
     /**
      * Indonesian Kemenag translation text and search corpus.
+     * Production: reads from the installed PAD translation pack for the active language.
+     * Development: falls back to bundled translations.db.
      * Requirements: 8.1, 8.5, 6.2
      */
     val translationRepository: TranslationRepository by lazy {
         TranslationRepositoryImpl.create(
-            context = this,
-            indexRepository = quranIndexRepository
+            context          = this,
+            indexRepository  = quranIndexRepository,
+            packPathProvider = { packName -> assetPackRepository.translationPackPath(packName) },
         )
     }
 
@@ -157,11 +177,16 @@ class QurankulApplication : Application() {
     }
 
     /**
-     * Bounding-box data for ayat long-press hit-testing. Lazily loaded from assets.
+     * Bounding-box data for ayah long-press hit-testing.
+     * Production: reads bbox.json from the installed PAD 'quran_assets' pack.
+     * Development: falls back to bundled assets/files/bbox.json.
      * Requirements: 1.3
      */
     val bboxRepository: BboxRepository by lazy {
-        BboxRepositoryImpl(context = this)
+        BboxRepositoryImpl(
+            context          = this,
+            packPathProvider = { assetPackRepository.assetsPackPath() },
+        )
     }
 
     /**
@@ -207,5 +232,13 @@ class QurankulApplication : Application() {
      */
     val syncRepository: SyncRepository by lazy {
         FirestoreSyncRepositoryImpl(appScope = appScope)
+    }
+
+    /**
+     * Play Asset Delivery manager for page images, bbox.json, and translation packs.
+     * Used by [SetupViewModel] to drive the first-run download flow.
+     */
+    val assetPackRepository: AssetPackRepository by lazy {
+        AssetPackRepositoryImpl(this)
     }
 }

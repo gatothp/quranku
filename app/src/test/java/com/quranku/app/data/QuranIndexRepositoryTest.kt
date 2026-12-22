@@ -328,7 +328,7 @@ class QuranIndexRepositoryTest {
     private fun getOrBuildRealIndex(): QuranIndex {
         if (realIndex == null) {
             val jsonText = QuranIndexRepositoryTest::class.java
-                .getResourceAsStream("/quran_index.json")
+                .getResourceAsStream("/files/mushaf/madinah_v2/quran_index.json")
                 ?.bufferedReader()
                 ?.use { it.readText() }
                 ?: error("quran_index.json not found on test classpath")

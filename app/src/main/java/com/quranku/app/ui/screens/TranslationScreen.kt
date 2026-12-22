@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,6 +98,8 @@ fun SingleAyatTranslationSheet(
             uiState = uiState,
             arabicFontSize = arabicFontSize,
             translationFontSize = translationFontSize,
+            onNavigatePrevious = { translationViewModel.navigatePreviousAyat() },
+            onNavigateNext = { translationViewModel.navigateNextAyat() },
             onDismiss = onDismiss,
         )
     }
@@ -113,6 +117,8 @@ internal fun SingleAyatSheetFullScreen(
     uiState: SingleAyatUiState,
     arabicFontSize: Float = 18f,
     translationFontSize: Float = 14f,
+    onNavigatePrevious: () -> Unit = {},
+    onNavigateNext: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -123,6 +129,20 @@ internal fun SingleAyatSheetFullScreen(
     val backDesc = stringResource(R.string.action_back)
     val copyAyatDesc = stringResource(R.string.translation_copy_ayat_desc)
     val ayatCopiedTemplate = stringResource(R.string.translation_ayat_copied_toast)
+    val previousAyatDesc = stringResource(R.string.translation_navigate_previous_ayat_desc)
+    val nextAyatDesc = stringResource(R.string.translation_navigate_next_ayat_desc)
+
+    // Extract navigation capability from state
+    val canNavigatePrevious = when (uiState) {
+        is SingleAyatUiState.Success     -> uiState.canNavigatePrevious
+        is SingleAyatUiState.Unavailable -> uiState.canNavigatePrevious
+        else                             -> false
+    }
+    val canNavigateNext = when (uiState) {
+        is SingleAyatUiState.Success     -> uiState.canNavigateNext
+        is SingleAyatUiState.Unavailable -> uiState.canNavigateNext
+        else                             -> false
+    }
 
     Surface(
         modifier = modifier
@@ -134,7 +154,7 @@ internal fun SingleAyatSheetFullScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Top app bar with back button and title
+            // Top app bar with back button, title, navigation arrows, and copy
             TopAppBar(
                 title = {
                     Text(
@@ -155,6 +175,29 @@ internal fun SingleAyatSheetFullScreen(
                     }
                 },
                 actions = {
+                    // ← Left arrow: navigate to next ayat (Quran RTL convention)
+                    IconButton(
+                        onClick = onNavigateNext,
+                        enabled = canNavigateNext,
+                        modifier = Modifier.semantics { contentDescription = nextAyatDesc },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronLeft,
+                            contentDescription = null,
+                        )
+                    }
+                    // → Right arrow: navigate to previous ayat (Quran RTL convention)
+                    IconButton(
+                        onClick = onNavigatePrevious,
+                        enabled = canNavigatePrevious,
+                        modifier = Modifier.semantics { contentDescription = previousAyatDesc },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                        )
+                    }
+                    // Copy button — only shown when translation is available
                     if (uiState is SingleAyatUiState.Success) {
                         IconButton(
                             onClick = {

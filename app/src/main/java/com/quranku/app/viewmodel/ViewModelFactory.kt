@@ -99,6 +99,11 @@ class ViewModelFactory(
                 readingStatsRepository = app.readingStatsRepository
             ) as T
 
+        modelClass.isAssignableFrom(SetupViewModel::class.java) ->
+            SetupViewModel(
+                assetPackRepository = app.assetPackRepository
+            ) as T
+
         else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
 }

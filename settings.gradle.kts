@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Quranku"
 include(":app")
+include(":quran_assets")
+include(":translation_en")
+include(":translation_id")

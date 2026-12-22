@@ -217,10 +217,10 @@ abstract class GenerateQuranIndexTask : DefaultTask() {
 // Register the task
 val generateQuranIndex by tasks.registering(GenerateQuranIndexTask::class) {
     group       = "build"
-    description = "Parses files/quran.xlsx and emits app/src/main/assets/quran_index.json"
+    description = "Parses files/quran.xlsx and emits app/src/debug/assets/files/mushaf/madinah_v2/quran_index.json"
 
     xlsxInput  = layout.projectDirectory.file("files/quran.xlsx")
-    jsonOutput = layout.projectDirectory.file("app/src/main/assets/quran_index.json")
+    jsonOutput = layout.projectDirectory.file("app/src/debug/assets/files/mushaf/madinah_v2/quran_index.json")
 }
 
 // Wire it so the asset is generated before every Android preBuild
