@@ -21,6 +21,7 @@ firebaseBom = "33.7.0"
 googleServices = "4.4.2"
 credentialsManager = "1.3.0"
 googleid = "1.1.1"
+playServicesAuth = "21.3.0"
 playAssetDelivery = "2.3.0"
 
 [libraries]
@@ -81,6 +82,8 @@ googleid = { group = "com.google.android.libraries.identity.googleid", name = "g
 
 # Play Asset Delivery
 play-asset-delivery = { group = "com.google.android.play", name = "asset-delivery", version.ref = "playAssetDelivery" }
+# Legacy Google Sign-In (more reliable than Credential Manager on all devices)
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

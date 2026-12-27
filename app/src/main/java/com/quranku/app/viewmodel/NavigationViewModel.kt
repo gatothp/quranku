@@ -90,6 +90,18 @@ class NavigationViewModel(
     // ── Initialisation ────────────────────────────────────────────────────────
 
     init {
+        // loadBrowseList() is intentionally NOT called here.
+        // In release builds the translation database lives in a PAD pack that is not yet
+        // installed when the ViewModel is first created (before the setup flow completes).
+        // QurankulApp calls onSetupComplete() once setup is done and both the index and
+        // the translation pack are available.
+    }
+
+    /**
+     * Called by QurankulApp after the setup phase completes (index loaded + translation pack
+     * installed). Loads the browse list and surah names from the now-available repositories.
+     */
+    fun onSetupComplete() {
         loadBrowseList()
     }
 
@@ -102,12 +114,22 @@ class NavigationViewModel(
             // Ensure the index is loaded (no-op if already cached).
             quranIndexRepository.load()
             val dbNames = translationRepository.allSurahNames()
-            _surahNames.value = dbNames
+
+            // Fall back to transliterated names from the index when the translation pack
+            // is not yet accessible (e.g. getPackLocation() returned null at repo init).
+            val resolvedNames: Map<Int, String> = if (dbNames.isNotEmpty()) {
+                dbNames
+            } else {
+                quranIndexRepository.surats()
+                    .mapIndexed { idx, info -> (idx + 1) to info.transliteratedName }
+                    .toMap()
+            }
+            _surahNames.value = resolvedNames
 
             val items = quranIndexRepository.suratJuzBrowse().map { item ->
                 when (item) {
                     is SuratJuzListItem.SuratRow -> {
-                        val dbName = dbNames[item.number]
+                        val dbName = resolvedNames[item.number]
                         if (dbName != null) item.copy(name = dbName) else item
                     }
                     else -> item

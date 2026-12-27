@@ -2,6 +2,8 @@ package com.quranku.app
 
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import com.quranku.app.ui.screens.SearchScreen
 import com.quranku.app.ui.screens.SetupScreen
 import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
+import com.quranku.app.ui.screens.WhatsNewDialog
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.RangePlaybackConfig
@@ -227,6 +230,7 @@ fun QurankulApp() {
         if (setupUiState.phase == com.quranku.app.viewmodel.SetupPhase.DONE) {
             app.quranIndexRepository.load()
             indexLoaded = true
+            navigationVm.onSetupComplete()
             val editions = app.pageImageRepository.availableEditions()
             availableEditions = editions
         }
@@ -236,8 +240,13 @@ fun QurankulApp() {
     var loadedBitmap   by remember { mutableStateOf<ImageBitmap?>(null) }
     var isPageLoading  by remember { mutableStateOf(false) }
 
-    // Reload the page bitmap whenever currentPage or edition changes
-    LaunchedEffect(readerState.currentPage, readerState.edition) {
+    // Reload the page bitmap whenever currentPage, edition, or indexLoaded changes.
+    // indexLoaded is included as a key so the effect re-runs once the index is ready
+    // (e.g. returning from setup). The early-return guard prevents loadPage() from
+    // being called before load() has been awaited — PageImageRepositoryImpl calls
+    // juzFolderForPage() on the bundled-assets fallback path which requires requireIndex().
+    LaunchedEffect(readerState.currentPage, readerState.edition, indexLoaded) {
+        if (!indexLoaded) return@LaunchedEffect
         isPageLoading = true
         val result = withContext(Dispatchers.IO) {
             app.pageImageRepository.loadPage(readerState.edition, readerState.currentPage)
@@ -342,6 +351,34 @@ fun QurankulApp() {
     }
 
     // ── Periodic foreground refresh of reading stats ─────────────────────────
+    // ── What's New dialog ─────────────────────────────────────────────────────
+    val lastSeenVersion by app.settingsRepository.lastSeenVersion.collectAsState(initial = null)
+    val currentVersion = remember { com.quranku.app.BuildConfig.VERSION_NAME }
+
+    if (lastSeenVersion != null && lastSeenVersion != currentVersion) {
+        WhatsNewDialog(
+            currentVersion    = currentVersion,
+            lastSeenVersion   = lastSeenVersion!!,
+            onDismiss         = {
+                scope.launch { app.settingsRepository.setLastSeenVersion(currentVersion) }
+            },
+        )
+    }
+
+    // ── Google Sign-In launcher (legacy API — reliable on all Android devices) ──
+    val signInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        syncVm.handleSignInResult(result.data)
+    }
+
+    // ── Show sign-in errors as a Toast so the actual failure reason is visible ──
+    LaunchedEffect(syncState.errorMessage) {
+        val msg = syncState.errorMessage ?: return@LaunchedEffect
+        android.widget.Toast.makeText(context, "Sign-in error: $msg", android.widget.Toast.LENGTH_LONG).show()
+        syncVm.clearError()
+    }
+
     // ON_RESUME doesn't fire when two devices are both kept awake (looking at one
     // device doesn't background the other), and OEM battery management can freeze
     // the live listener. Polling the reading-stats collection on a short interval
@@ -449,7 +486,7 @@ fun QurankulApp() {
                 lastPage            = readerState.currentPage,
                 isDarkMode          = darkModeEnabled,
                 syncState           = syncState,
-                onSignInClick       = { syncVm.signIn(context) },
+                onSignInClick       = { signInLauncher.launch(syncVm.getSignInIntent(context)) },
                 onSignOutClick      = { syncVm.signOut() },
                 onContinueReading   = { currentScreen = Screen.READER },
                 onLastReadClick     = { currentScreen = Screen.LAST_READ },

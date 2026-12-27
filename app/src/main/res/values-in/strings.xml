@@ -246,7 +246,7 @@
     
     <string name="help_bookmarks_content">Bookmark:\n• Digunakan untuk menyimpan halaman yang dibaca\n• Bookmark \"Tilawah\" digunakan sebagai acuan dalam menghitung progres tilawah\n• Pengguna dapat menyimpan beberapa bookmark\n\nFavorit:\n• Digunakan untuk menyimpan ayat yang penting\n• Pengguna dapat menyimpan beberapa favorit</string>
     
-    <string name="help_settings_content">• Bahasa dari tampilan aplikasi\n• Terjemahan Al Quran\n• Tampilan interface gelap atau terang\n• Ukuran huruf Arab dan terjemahannya\n• Audio pembaca Al Quran\n• Target jumlah halaman per hari yang digunakan untuk menghitung progres tilawah\n• Progres tilawah hari ini dapat diatur jika tidak sesuai</string>
+    <string name="help_settings_content">• Bahasa dari tampilan aplikasi\n• Terjemahan Al Quran\n• Tampilan interface gelap atau terang\n• Ukuran huruf Arab dan terjemahannya\n• Audio pembaca Al Quran\n• Target jumlah halaman per hari yang digunakan untuk menghitung progres tilawah\n• Progres tilawah harian, pekanan, dan bulanan dapat diatur jika tidak sesuai</string>
     
     <string name="help_tilawah_progress_content">• Progres tilawah mencatat jumlah halaman yang dibaca setiap hari\n• Tilawah harian berakhir jam 23:59\n• Tilawah pekanan berakhir setiap tanggal 7, 14, 21, 28 dan akhir bulan masehi\n• Tilawah bulanan berakhir pada akhir bulan masehi</string>
     

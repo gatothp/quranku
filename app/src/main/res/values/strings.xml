@@ -260,7 +260,7 @@
     
     <string name="help_bookmarks_content">Bookmarks:\n• Used to save pages being read\n• \"Tilawah\" bookmark is used as reference for calculating tilawah progress\n• Users can save multiple bookmarks\n\nFavorites:\n• Used to save important ayats\n• Users can save multiple favorites</string>
     
-    <string name="help_settings_content">• App display language\n• Quran translation\n• Dark or light interface theme\n• Arabic and translation font size\n• Quran audio reciter\n• Target pages per day for tilawah progress calculation\n• Current day tilawah progress can be adjusted if needed</string>
+    <string name="help_settings_content">• App display language\n• Quran translation\n• Dark or light interface theme\n• Arabic and translation font size\n• Quran audio reciter\n• Target pages per day for tilawah progress calculation\n• Daily, weekly and monthly tilawah progress can be adjusted if needed</string>
     
     <string name="help_tilawah_progress_content">• Tilawah progress records the number of pages read each day\n• Daily tilawah ends at 23:59\n• Weekly tilawah ends on the 7th, 14th, 21st, 28th, and end of the Gregorian month\n• Monthly tilawah ends at the end of the Gregorian month</string>
     

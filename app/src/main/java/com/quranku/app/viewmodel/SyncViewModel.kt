@@ -99,17 +99,24 @@ class SyncViewModel(
 
     // ── Auth actions ──────────────────────────────────────────────────────────
 
-    fun signIn(context: Context) {
+    /** Returns the Google Sign-In Intent to be launched by the UI. */
+    fun getSignInIntent(context: Context): android.content.Intent =
+        authRepository.getSignInIntent(context)
+
+    /** Called by the UI with the Activity result to complete sign-in. */
+    fun handleSignInResult(data: android.content.Intent?) {
         viewModelScope.launch {
             _syncState.update { it.copy(status = SyncStatus.SYNCING) }
             try {
-                authRepository.signIn(context)
+                authRepository.handleSignInResult(data)
                 // Auth state listener above handles the rest
             } catch (e: Exception) {
+                val detail = "${e.javaClass.simpleName}: ${e.message}"
+                android.util.Log.e("SyncViewModel", "signIn failed", e)
                 _syncState.update {
                     it.copy(
                         status = SyncStatus.ERROR,
-                        errorMessage = e.message ?: "Sign-in failed",
+                        errorMessage = detail,
                     )
                 }
             }

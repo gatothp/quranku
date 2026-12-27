@@ -1,6 +1,7 @@
 package com.quranku.app.data
 
 import android.content.Context
+import com.quranku.app.BuildConfig
 import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.google.android.play.core.assetpacks.AssetPackState
 import com.google.android.play.core.assetpacks.AssetPackStateUpdateListener
@@ -31,7 +32,7 @@ import kotlin.coroutines.resumeWithException
  * fetch() calls appear to succeed but never reach COMPLETED. Set up local asset pack testing
  * per the Play Asset Delivery documentation to validate the full flow in development.
  */
-class AssetPackRepositoryImpl(context: Context) : AssetPackRepository {
+class AssetPackRepositoryImpl(private val context: Context) : AssetPackRepository {
 
     companion object {
         /** Fast-follow pack: Quran page images (1–604) + bbox.json + quran_index.json. */
@@ -69,6 +70,30 @@ class AssetPackRepositoryImpl(context: Context) : AssetPackRepository {
     }
 
     private val manager = AssetPackManagerFactory.getInstance(context)
+
+    // ── Debug-build asset detection ───────────────────────────────────────────
+    //
+    // In debug builds (Android Studio / direct ADB install), Play Asset Delivery
+    // is unavailable — AssetPackManager always reports packs as NOT_INSTALLED.
+    // The actual files are present in src/debug/assets/ and merged into the APK,
+    // so we detect them by checking the asset filesystem instead of PAD.
+
+    private fun debugAssetsInstalled(): Boolean {
+        if (!com.quranku.app.BuildConfig.DEBUG) return false
+        return try {
+            // quran_assets presence: images/ subdirectory in madinah_v2 has files
+            (context.assets.list("files/mushaf/madinah_v2/images")?.size ?: 0) > 0
+        } catch (_: Exception) { false }
+    }
+
+    private fun debugTranslationInstalled(): Boolean {
+        if (!com.quranku.app.BuildConfig.DEBUG) return false
+        return try {
+            // translations.db bundled in debug assets (src/debug/assets/)
+            context.assets.open("translations.db").close()
+            true
+        } catch (_: Exception) { false }
+    }
 
     // ── Available translations (static catalogue) ─────────────────────────────
 
@@ -115,16 +140,24 @@ class AssetPackRepositoryImpl(context: Context) : AssetPackRepository {
 
     // ── One-shot queries ──────────────────────────────────────────────────────
 
-    override suspend fun areAssetsInstalled(): Boolean = runCatching {
-        val states = manager.getPackStates(listOf(PACK_QURAN_ASSETS)).awaitTask()
-        states.packStates()[PACK_QURAN_ASSETS]?.status() == AssetPackStatus.COMPLETED
-    }.getOrDefault(false)
+    override suspend fun areAssetsInstalled(): Boolean {
+        if (debugAssetsInstalled()) return true
+        // Use getPackLocation() as the authoritative check — it is the same API that
+        // assetsPackPath() uses at runtime.  getPackStates() can report COMPLETED while
+        // getPackLocation() still returns null during the brief transfer phase on a fresh
+        // install, which would let setup declare DONE before the files are actually
+        // accessible, leading to a FileNotFoundException when the index is loaded.
+        return manager.getPackLocation(PACK_QURAN_ASSETS) != null
+    }
 
-    override suspend fun isAnyTranslationInstalled(): Boolean = runCatching {
-        val packNames = availableTranslations.map { it.packName }
-        val states = manager.getPackStates(packNames).awaitTask()
-        states.packStates().values.any { it.status() == AssetPackStatus.COMPLETED }
-    }.getOrDefault(false)
+    override suspend fun isAnyTranslationInstalled(): Boolean {
+        if (debugTranslationInstalled()) return true
+        return runCatching {
+            val packNames = availableTranslations.map { it.packName }
+            val states = manager.getPackStates(packNames).awaitTask()
+            states.packStates().values.any { it.status() == AssetPackStatus.COMPLETED }
+        }.getOrDefault(false)
+    }
 
     // ── Private helpers ───────────────────────────────────────────────────────
 

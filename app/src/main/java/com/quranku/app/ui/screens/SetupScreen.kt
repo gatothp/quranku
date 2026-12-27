@@ -3,6 +3,7 @@ package com.quranku.app.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +42,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quranku.app.R
 import com.quranku.app.domain.model.PackDownloadState
 import com.quranku.app.domain.model.TranslationOption
 import com.quranku.app.viewmodel.SetupPhase
@@ -156,15 +160,15 @@ private fun DownloadAssetsContent(
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.AutoStories,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(72.dp),
+                Image(
+                    painter = painterResource(R.drawable.logo_transp),
+                    contentDescription = "Quranku logo",
+                    modifier = Modifier.size(96.dp),
+                    contentScale = ContentScale.Fit,
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "QuranKu",
+                    text = "Quranku",
                     color = Color.White,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,

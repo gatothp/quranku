@@ -40,6 +40,7 @@ class SettingsRepositoryImpl(
         val RECITER_KEY = stringPreferencesKey("reciter_key")
         val TARGET_PAGES_PER_DAY = intPreferencesKey("target_pages_per_day")
         val DEVICE_ID = stringPreferencesKey("device_id")
+        val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
     }
 
     // ── Default values ────────────────────────────────────────────────────────
@@ -258,5 +259,17 @@ class SettingsRepositoryImpl(
             prefs[Keys.DEVICE_ID] = generated
         }
         return generated
+    }
+
+    // ── What's New ────────────────────────────────────────────────────────────
+
+    override val lastSeenVersion: Flow<String> = dataStore.data.map { prefs ->
+        prefs[Keys.LAST_SEEN_VERSION] ?: ""
+    }
+
+    override suspend fun setLastSeenVersion(version: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_SEEN_VERSION] = version
+        }
     }
 }

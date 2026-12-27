@@ -7,6 +7,67 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:766063572255:android:e809b79614ac31b940ec2a",
+        "android_client_info": {
+          "package_name": "com.quran_ku.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "766063572255-7brvmkgisgv2epmg5rldqrpboh61ua3e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.quran_ku.app",
+            "certificate_hash": "7747af13e36279597a6e1df9ade97e7c5120f10c"
+          }
+        },
+        {
+          "client_id": "766063572255-cqn1nqp65c7ophi3or61di603qskiqqm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.quran_ku.app",
+            "certificate_hash": "99ddaec04d0e549255d4cf4ea14a8004f4898f3e"
+          }
+        },
+        {
+          "client_id": "766063572255-igih834qrm6f9dva81m8vt0dg16g9fnl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.quran_ku.app",
+            "certificate_hash": "c5d93bbf4365ca242ea67f359549bcfee47a46ac"
+          }
+        },
+        {
+          "client_id": "766063572255-tl6iq1metk1ek7odojnf0n6i4cm3m49a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.quran_ku.app",
+            "certificate_hash": "76fe0ab560280f64991b6762e168d885d340b9d8"
+          }
+        },
+        {
+          "client_id": "766063572255-9929prbhtoldehbsb27lteh06h98a8sm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAwN925Rvg9y8vMurEXE6L-oCLPIQIFbXY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "766063572255-9929prbhtoldehbsb27lteh06h98a8sm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:766063572255:android:c7dde07836c6ab0e40ec2a",
         "android_client_info": {
           "package_name": "com.quranku.app"

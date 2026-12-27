@@ -13,6 +13,8 @@ local.properties
 
 # Generated
 app/src/debug/assets/files/mushaf/madinah_v2/quran_index.json
+# Copied from debug assets by syncIndexToMainAssets Gradle task — not committed
+app/src/main/assets/files/mushaf/madinah_v2/quran_index.json
 
 # Keystore
 *.jks

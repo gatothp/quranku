@@ -1,6 +1,7 @@
 package com.quranku.app.domain.repository
 
 import android.content.Context
+import android.content.Intent
 import com.quranku.app.domain.model.AuthUser
 import kotlinx.coroutines.flow.Flow
 
@@ -9,6 +10,10 @@ import kotlinx.coroutines.flow.Flow
  *
  * Login is optional. The app works fully offline without signing in.
  * Sync features require a signed-in user.
+ *
+ * Sign-in uses the legacy GoogleSignInClient flow (two steps):
+ * 1. [getSignInIntent] — returns an Intent the UI launches with ActivityResultLauncher.
+ * 2. [handleSignInResult] — called with the result Intent to complete authentication.
  */
 interface AuthRepository {
 
@@ -19,13 +24,17 @@ interface AuthRepository {
     fun getCurrentUserSync(): AuthUser?
 
     /**
-     * Launches Google Sign-In using Credential Manager.
-     *
-     * @param context Activity context required by Credential Manager.
+     * Returns the Google Sign-In Intent to be launched by the UI.
+     * Launch it with [ActivityResultContracts.StartActivityForResult].
+     */
+    fun getSignInIntent(context: Context): Intent
+
+    /**
+     * Completes sign-in using the result Intent from the launched Activity.
      * @return The signed-in [AuthUser] on success.
      * @throws Exception with a human-readable message on failure.
      */
-    suspend fun signIn(context: Context): AuthUser
+    suspend fun handleSignInResult(data: Intent?): AuthUser
 
     /** Signs out the current user. */
     suspend fun signOut()

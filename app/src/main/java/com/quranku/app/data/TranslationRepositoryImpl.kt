@@ -123,11 +123,23 @@ class TranslationRepositoryImpl private constructor(
         } else null
     }
 
-    /** The effective database: PAD pack database when installed, bundled database otherwise. */
-    private val db: SQLiteDatabase get() = packDb ?: bundledDb
-        ?: error("No translation database available. PAD pack '${
-            "translation_$language"
-        }' is not installed and no bundled fallback exists (release build).")
+    /**
+     * Returns the best available database, refreshing the PAD pack connection if it was
+     * not accessible at startup (e.g. fast-follow pack finished downloading after init).
+     */
+    private fun resolveDb(): SQLiteDatabase? {
+        if (packDb == null) refreshPackDb()
+        return packDb ?: bundledDb
+    }
+
+    /** The effective database — throws when neither pack nor bundled DB is available. */
+    private val db: SQLiteDatabase
+        get() = resolveDb()
+            ?: error(
+                "No translation database available. PAD pack '${
+                    "translation_$language"
+                }' is not installed and no bundled fallback exists (release build)."
+            )
 
     // ── Lazy corpus cache ─────────────────────────────────────────────────────
 
@@ -181,11 +193,14 @@ class TranslationRepositoryImpl private constructor(
 
     /**
      * Returns all surah names from the database as a map of surat number to name.
+     * Returns an empty map if no translation database is available yet (e.g. PAD pack
+     * not yet installed), rather than throwing.
      */
     override suspend fun allSurahNames(): Map<Int, String> =
         withContext(Dispatchers.IO) {
+            val database = resolveDb() ?: return@withContext emptyMap()
             val map = mutableMapOf<Int, String>()
-            db.rawQuery(
+            database.rawQuery(
                 "SELECT surat, name FROM surah_names WHERE language = ?",
                 arrayOf("id")
             ).use { cursor ->

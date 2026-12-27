@@ -95,8 +95,10 @@ fun GoToAyatSheet(
     // Track which field group the user is editing to avoid circular updates
     var editSource by remember { mutableStateOf("") } // "page" or "ayat"
 
-    // Build filtered suggestions based on display text
-    val suratSuggestions = remember(suratDisplayText) {
+    // Build filtered suggestions based on display text.
+    // surahNames is included in the key so suggestions update if names arrive after
+    // the sheet first opens (e.g. translation pack becomes accessible post-setup).
+    val suratSuggestions = remember(suratDisplayText, surahNames) {
         if (suratDisplayText.isEmpty()) {
             emptyList()
         } else {

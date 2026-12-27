@@ -1,11 +1,9 @@
 package com.quranku.app.data
 
 import android.content.Context
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import android.content.Intent
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.quranku.app.domain.model.AuthUser
@@ -16,14 +14,18 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 /**
- * Firebase Authentication + Google Sign-In implementation of [AuthRepository].
+ * Firebase Authentication + Google Sign-In implementation using the legacy
+ * [GoogleSignIn] API (play-services-auth).
  *
- * Uses [CredentialManager] (Android Credential Manager API) for Google Sign-In,
- * which provides the modern "one-tap" sign-in experience.
+ * The Credential Manager API (androidx.credentials) consistently threw
+ * NoCredentialException on real devices despite correct OAuth configuration,
+ * so the app falls back to the battle-tested GoogleSignInClient flow:
  *
- * The [webClientId] must match the OAuth 2.0 Web Client ID from the Firebase console
- * (found in google-services.json as `client/oauth_client/client_id` where
- * `client_type == 3`). Pass it in via [BuildConfig] or a string resource.
+ * 1. [getSignInIntent] — builds and returns the sign-in Intent.
+ * 2. [handleSignInResult] — exchanges the result for a Firebase credential.
+ *
+ * The [webClientId] must be the OAuth 2.0 Web Client ID from Firebase console
+ * (google-services.json → default_web_client_id).
  */
 class FirebaseAuthRepositoryImpl(
     private val webClientId: String,
@@ -44,39 +46,49 @@ class FirebaseAuthRepositoryImpl(
         auth.currentUser?.toAuthUser()
 
     /**
-     * Signs in the user via Google using Credential Manager.
-     *
-     * 1. Requests a Google ID token credential using [CredentialManager].
-     * 2. Exchanges the token for a Firebase credential.
-     * 3. Signs in to Firebase and returns the mapped [AuthUser].
+     * Builds the Google Sign-In Intent.
+     * Launch this with [ActivityResultContracts.StartActivityForResult];
+     * pass the result data to [handleSignInResult].
      */
-    override suspend fun signIn(context: Context): AuthUser {
-        val credentialManager = CredentialManager.create(context)
-
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)   // show all accounts, not just previously used
-            .setServerClientId(webClientId)
-            .setAutoSelectEnabled(false)
-            .build()
-
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
-            .build()
-
-        val result = credentialManager.getCredential(context = context, request = request)
-        val credential = result.credential
-
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-        ) {
-            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-            val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-            val authResult = auth.signInWithCredential(firebaseCredential).await()
-            return authResult.user?.toAuthUser()
-                ?: throw IllegalStateException("Sign-in succeeded but user is null")
-        } else {
-            throw IllegalStateException("Unexpected credential type: ${credential.type}")
+    override fun getSignInIntent(context: Context): Intent {
+        // Log the runtime signing certificate SHA-1 so we can verify it matches a
+        // registered Android OAuth client in Firebase/Google Cloud Console.
+        if (com.quranku.app.BuildConfig.DEBUG) {
+            try {
+                @Suppress("DEPRECATION")
+                val sigs = context.packageManager
+                    .getPackageInfo(context.packageName,
+                        android.content.pm.PackageManager.GET_SIGNATURES)
+                    .signatures
+                sigs?.forEach { sig ->
+                    val md = java.security.MessageDigest.getInstance("SHA-1")
+                    val bytes = md.digest(sig.toByteArray())
+                    val hex = bytes.joinToString(":") { "%02X".format(it) }
+                    android.util.Log.d("SignIn_SHA1", "Runtime SHA-1: $hex")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SignIn_SHA1", "Could not read signing cert", e)
+            }
         }
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(webClientId)
+            .requestEmail()
+            .build()
+        return GoogleSignIn.getClient(context, gso).signInIntent
+    }
+
+    /**
+     * Completes sign-in by exchanging the Google ID token for a Firebase credential.
+     * Call this with the Intent from the Activity result.
+     */
+    override suspend fun handleSignInResult(data: Intent?): AuthUser {
+        val account = GoogleSignIn.getSignedInAccountFromIntent(data).await()
+        val idToken = account.idToken
+            ?: throw IllegalStateException("Google Sign-In succeeded but ID token is null")
+        val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
+        val authResult = auth.signInWithCredential(firebaseCredential).await()
+        return authResult.user?.toAuthUser()
+            ?: throw IllegalStateException("Firebase sign-in succeeded but user is null")
     }
 
     override suspend fun signOut() {

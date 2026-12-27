@@ -96,13 +96,15 @@ class QurankulApplication : Application() {
             context      = this,
             jsonProvider = {
                 // Production: read from the installed PAD 'quran_assets' pack.
-                // Development fallback: read from bundled assets when the pack is not installed
-                // (e.g. Android Studio debug builds without local PAD testing enabled).
+                // Fallback: quran_index.json (~51 KB) is also bundled in src/main/assets/
+                // (synced by the syncIndexToMainAssets Gradle task) for devices where
+                // getPackLocation() returns null despite the pack being COMPLETED — a known
+                // transient Play Services inconsistency on first install.
                 val packPath = assetPackRepository.assetsPackPath()
                 if (packPath != null) {
                     java.io.File("$packPath/quran_index.json").readText()
                 } else {
-                    assets.open("quran_index.json").bufferedReader().use { it.readText() }
+                    assets.open("files/mushaf/madinah_v2/quran_index.json").bufferedReader().use { it.readText() }
                 }
             }
         )
