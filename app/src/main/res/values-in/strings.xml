@@ -201,7 +201,7 @@
 
     <!-- ── AboutScreen ───────────────────────────────────────────────────── -->
     <string name="about_logo_desc">Logo Quranku</string>
-    <string name="about_version">Versi 1.0.0</string>
+    <string name="about_version">Versi %1$s</string>
     <string name="about_description">Aplikasi ini digunakan untuk memudahkan kita membaca dan memahami Al Quran.</string>
     <string name="about_feedback_label">Untuk komentar atau masukan bisa melalui</string>
     <string name="about_credits_title">Terimakasih kepada:</string>

@@ -188,7 +188,7 @@ class ReaderViewModelSwipeTest {
     // ── Swipe threshold constant ───────────────────────────────────────────────
 
     @Test
-    fun `swipe threshold is exactly 0_20 (20 percent)`() {
-        assertEquals(0.20f, ReaderViewModel.SWIPE_THRESHOLD, 1e-6f)
+    fun `swipe threshold is a fixed 80dp, independent of screen width`() {
+        assertEquals(80f, ReaderViewModel.SWIPE_THRESHOLD_DP, 1e-6f)
     }
 }

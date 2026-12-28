@@ -3,9 +3,12 @@ package com.quranku.app.viewmodel
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
 import com.quranku.app.domain.repository.ReadingStatsRepository
+import com.quranku.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -82,6 +85,12 @@ class StatisticsViewModelTest {
         override suspend fun adjustDailyProgress(delta: Int, date: LocalDate): Int =
             statsToReturn.daily
 
+        override suspend fun adjustWeeklyProgress(delta: Int, date: LocalDate): ReadingStats =
+            statsToReturn
+
+        override suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate): ReadingStats =
+            statsToReturn
+
         override suspend fun applyRemoteDeviceStats(
             remote: com.quranku.app.domain.model.SyncedReadingStats
         ) {
@@ -89,12 +98,40 @@ class StatisticsViewModelTest {
         }
     }
 
+    /** Minimal fake [SettingsRepository] — only [targetPagesPerDay] is read by [StatisticsViewModel]. */
+    private class FakeSettingsRepository(
+        private val target: Int = 10
+    ) : SettingsRepository {
+        override val lastPage: Flow<Int> = flowOf(1)
+        override val darkMode: Flow<Boolean> = flowOf(false)
+        override val activeEdition: Flow<String> = flowOf("madinah")
+        override val lockOrientation: Flow<Boolean> = flowOf(false)
+        override val landscapeOrientation: Flow<Boolean> = flowOf(false)
+        override val translationLanguage: Flow<String> = flowOf("id")
+        override val arabicFontSize: Flow<Float> = flowOf(18f)
+        override val translationFontSize: Flow<Float> = flowOf(14f)
+        override val targetPagesPerDay: Flow<Int> = flowOf(target)
+        override val reciterKey: Flow<String> = flowOf("Alafasy_128kbps")
+        override suspend fun setLastPage(page: Int) {}
+        override suspend fun setDarkMode(enabled: Boolean) {}
+        override suspend fun setActiveEdition(edition: String) {}
+        override suspend fun setLockOrientation(enabled: Boolean) {}
+        override suspend fun setLandscapeOrientation(enabled: Boolean) {}
+        override suspend fun setTranslationLanguage(language: String) {}
+        override suspend fun setArabicFontSize(size: Float) {}
+        override suspend fun setTranslationFontSize(size: Float) {}
+        override suspend fun getOrCreateDeviceId(): String = "test-device"
+        override suspend fun setTargetPagesPerDay(pages: Int) {}
+        override suspend fun setReciterKey(key: String) {}
+        override suspend fun adjustTodayProgress(newDailyProgress: Int) {}
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private val referenceDate: LocalDate = LocalDate.of(2024, 1, 15)
 
     private fun buildViewModel(stats: ReadingStats = ReadingStats(0, 0, 0)): StatisticsViewModel =
-        StatisticsViewModel(FakeReadingStatsRepository(stats))
+        StatisticsViewModel(FakeReadingStatsRepository(stats), FakeSettingsRepository())
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. Initial / idle state
@@ -231,7 +268,8 @@ class StatisticsViewModelTest {
     @Test
     fun `loadStats passes the supplied date to statsFor`() = runTest {
         val fakeRepo = FakeReadingStatsRepository()
-        val vm = StatisticsViewModel(fakeRepo)
+        val vm = StatisticsViewModel(fakeRepo, FakeSettingsRepository())
+        advanceUntilIdle() // let the init-time collectors (which use today's date) settle first
         val specificDate = LocalDate.of(2024, 6, 15)
 
         vm.loadStats(specificDate)
@@ -244,7 +282,8 @@ class StatisticsViewModelTest {
     @Test
     fun `loadStats with different dates queries the repository with those dates`() = runTest {
         val fakeRepo = FakeReadingStatsRepository()
-        val vm = StatisticsViewModel(fakeRepo)
+        val vm = StatisticsViewModel(fakeRepo, FakeSettingsRepository())
+        advanceUntilIdle() // let the init-time collectors (which use today's date) settle first
 
         val firstDate  = LocalDate.of(2024, 1, 1)
         val secondDate = LocalDate.of(2024, 12, 31)
@@ -323,7 +362,7 @@ class StatisticsViewModelTest {
     @Test
     fun `consecutive loadStats calls update state to the latest result`() = runTest {
         val fakeRepo = FakeReadingStatsRepository(ReadingStats(1, 5, 10))
-        val vm = StatisticsViewModel(fakeRepo)
+        val vm = StatisticsViewModel(fakeRepo, FakeSettingsRepository())
 
         vm.loadStats(referenceDate)
         advanceUntilIdle()

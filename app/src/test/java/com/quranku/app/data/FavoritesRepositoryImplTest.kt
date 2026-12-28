@@ -3,487 +3,251 @@ package com.quranku.app.data
 import com.quranku.app.data.room.FavoriteEntity
 import com.quranku.app.data.room.FavoritesDao
 import com.quranku.app.domain.model.FavoriteAddResult
-import com.quranku.app.domain.model.FavoriteEntry
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
-import kotlinx.coroutines.runBlocking
+import com.quranku.app.domain.model.FavoriteDeleteResult
+import com.quranku.app.domain.model.FavoriteRenameResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 
 /**
- * Unit tests for [FavoritesRepositoryImpl.add] method.
+ * Unit tests for [FavoritesRepositoryImpl], backed by an in-memory [FakeFavoritesDao]
+ * (no mocking framework / Room runtime needed).
  *
- * Tests verify:
- * - Page validation (1–604 range) - Requirement 1.2, 1.3
- * - Name rules application - Requirement 5.2, 5.4, 5.5
- * - FavoriteEntity insertion and return value - Requirement 1.1–1.8
- * - Exception handling (DatabaseError) - Requirement 1.7
- *
- * Requirements: 1.1–1.8, 5.2, 5.4, 5.5
+ * Covers:
+ * - Surat/ayat validation on [FavoritesRepositoryImpl.add] (1–114 / >=1)
+ * - Name rules (trim, empty/whitespace default, 1–50 chars verbatim, >50 chars default)
+ * - delete() and rename() outcomes, including the not-found and database-error paths
  */
 class FavoritesRepositoryImplTest {
 
-    private lateinit var dao: FavoritesDao
+    /** In-memory fake DAO — no Room, no mocking framework needed. */
+    private class FakeFavoritesDao : FavoritesDao {
+        val entities = mutableListOf<FavoriteEntity>()
+        private var nextId = 1L
+        private val flow = MutableStateFlow<List<FavoriteEntity>>(emptyList())
+
+        /** When true, every mutating call throws to exercise the DatabaseError paths. */
+        var throwOnMutate = false
+
+        override fun observeAll(): Flow<List<FavoriteEntity>> = flow
+
+        override suspend fun insert(entity: FavoriteEntity): Long {
+            if (throwOnMutate) throw RuntimeException("Database error")
+            val saved = entity.copy(id = nextId++)
+            entities.add(saved)
+            flow.value = entities.toList()
+            return saved.id
+        }
+
+        override suspend fun deleteById(id: Long) {
+            if (throwOnMutate) throw RuntimeException("Database error")
+            entities.removeAll { it.id == id }
+            flow.value = entities.toList()
+        }
+
+        override suspend fun updateName(id: Long, name: String) {
+            if (throwOnMutate) throw RuntimeException("Database error")
+            val index = entities.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                entities[index] = entities[index].copy(name = name)
+                flow.value = entities.toList()
+            }
+        }
+
+        override suspend fun getById(id: Long): FavoriteEntity? =
+            entities.firstOrNull { it.id == id }
+
+        override suspend fun isFavorited(surat: Int, ayat: Int): Boolean =
+            entities.any { it.surat == surat && it.ayat == ayat }
+
+        override suspend fun findBySuratAyat(surat: Int, ayat: Int): FavoriteEntity? =
+            entities.firstOrNull { it.surat == surat && it.ayat == ayat }
+    }
+
+    private lateinit var dao: FakeFavoritesDao
     private lateinit var repository: FavoritesRepositoryImpl
 
     @Before
     fun setup() {
-        dao = mockk()
+        dao = FakeFavoritesDao()
         repository = FavoritesRepositoryImpl(dao)
     }
 
-    // ── Page Validation Tests ──────────────────────────────────────────────────
+    // ── Surat/ayat validation ───────────────────────────────────────────────
 
     @Test
-    fun `add with page 1 succeeds`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 1, name = "Test")
-
-        // Assert
+    fun `add with surat 1 succeeds`() = runTest {
+        val result = repository.add(surat = 1, ayat = 1, name = "Test")
         assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.page == 1)
-        coVerify(exactly = 1) { dao.insert(any()) }
+        assert((result as FavoriteAddResult.Added).entry.surat == 1)
     }
 
     @Test
-    fun `add with page 604 succeeds`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 604, name = "Test")
-
-        // Assert
+    fun `add with surat 114 succeeds`() = runTest {
+        val result = repository.add(surat = 114, ayat = 1, name = "Test")
         assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.page == 604)
-        coVerify(exactly = 1) { dao.insert(any()) }
+        assert((result as FavoriteAddResult.Added).entry.surat == 114)
     }
 
     @Test
-    fun `add with page 300 succeeds`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 300, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.page == 300)
-        coVerify(exactly = 1) { dao.insert(any()) }
+    fun `add with surat 0 returns InvalidAyat and does not call DAO`() = runTest {
+        val result = repository.add(surat = 0, ayat = 1, name = "Test")
+        assert(result is FavoriteAddResult.InvalidAyat)
+        assert(dao.entities.isEmpty())
     }
 
     @Test
-    fun `add with page 0 returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = 0, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
+    fun `add with surat 115 returns InvalidAyat and does not call DAO`() = runTest {
+        val result = repository.add(surat = 115, ayat = 1, name = "Test")
+        assert(result is FavoriteAddResult.InvalidAyat)
+        assert(dao.entities.isEmpty())
     }
 
     @Test
-    fun `add with page -1 returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = -1, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
+    fun `add with ayat 0 returns InvalidAyat and does not call DAO`() = runTest {
+        val result = repository.add(surat = 1, ayat = 0, name = "Test")
+        assert(result is FavoriteAddResult.InvalidAyat)
+        assert(dao.entities.isEmpty())
     }
 
     @Test
-    fun `add with page -100 returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = -100, name = "Test")
+    fun `add with negative ayat returns InvalidAyat and does not call DAO`() = runTest {
+        val result = repository.add(surat = 1, ayat = -1, name = "Test")
+        assert(result is FavoriteAddResult.InvalidAyat)
+        assert(dao.entities.isEmpty())
+    }
 
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
+    // ── Name rules ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `add with null name defaults to surat-ayat name`() = runTest {
+        val result = repository.add(surat = 2, ayat = 42, name = null)
+        assert((result as FavoriteAddResult.Added).entry.name == "2:42")
     }
 
     @Test
-    fun `add with page 605 returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = 605, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
+    fun `add with empty string defaults to surat-ayat name`() = runTest {
+        val result = repository.add(surat = 2, ayat = 42, name = "")
+        assert((result as FavoriteAddResult.Added).entry.name == "2:42")
     }
 
     @Test
-    fun `add with page 1000 returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = 1000, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
+    fun `add with whitespace-only string defaults to surat-ayat name`() = runTest {
+        val result = repository.add(surat = 2, ayat = 42, name = "   ")
+        assert((result as FavoriteAddResult.Added).entry.name == "2:42")
     }
 
     @Test
-    fun `add with page Int.MAX_VALUE returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = Int.MAX_VALUE, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
-    }
-
-    @Test
-    fun `add with page Int.MIN_VALUE returns InvalidPage and does not call DAO`() = runBlocking {
-        // Act
-        val result = repository.add(page = Int.MIN_VALUE, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.InvalidPage)
-        coVerify(exactly = 0) { dao.insert(any()) }
-    }
-
-    // ── Name Rules Tests ───────────────────────────────────────────────────────
-
-    @Test
-    fun `add with null name defaults to Page {page}`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = null)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    @Test
-    fun `add with empty string defaults to Page {page}`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    @Test
-    fun `add with whitespace-only string defaults to Page {page}`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "   ")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    @Test
-    fun `add with whitespace-only string with tabs and newlines defaults to Page {page}`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "\t\n   \t")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    @Test
-    fun `add with single character name stores it verbatim`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "A")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "A")
-    }
-
-    @Test
-    fun `add with name of exactly 50 characters stores it verbatim`() = runBlocking {
-        // Arrange
+    fun `add with name of exactly 50 characters stores it verbatim`() = runTest {
         val name = "a".repeat(50)
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
+        val result = repository.add(surat = 2, ayat = 42, name = name)
         assert((result as FavoriteAddResult.Added).entry.name == name)
     }
 
     @Test
-    fun `add with name of 1–50 characters stores it verbatim`() = runBlocking {
-        // Arrange
-        val name = "My Favorite Page"
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == name)
-    }
-
-    @Test
-    fun `add with name exceeding 50 characters defaults to Page {page}`() = runBlocking {
-        // Arrange
+    fun `add with name exceeding 50 characters defaults to surat-ayat name`() = runTest {
         val name = "a".repeat(51)
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
+        val result = repository.add(surat = 2, ayat = 42, name = name)
+        assert((result as FavoriteAddResult.Added).entry.name == "2:42")
     }
 
     @Test
-    fun `add with name exceeding 100 characters defaults to Page {page}`() = runBlocking {
-        // Arrange
-        val name = "a".repeat(100)
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    @Test
-    fun `add trims leading and trailing whitespace before applying rules`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "   Valid Name   ")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
+    fun `add trims leading and trailing whitespace before applying rules`() = runTest {
+        val result = repository.add(surat = 2, ayat = 42, name = "   Valid Name   ")
         assert((result as FavoriteAddResult.Added).entry.name == "Valid Name")
     }
 
-    @Test
-    fun `add with name containing only leading whitespace defaults after trim`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "     ")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
+    // ── Insertion / duplicates ─────────────────────────────────────────────
 
     @Test
-    fun `add trims whitespace even for names > 50 chars before applying default`() = runBlocking {
-        // Arrange
-        val nameTrimmedTo51 = "a".repeat(51) + "   " // 54 chars before trim
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = nameTrimmedTo51)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 42")
-    }
-
-    // ── Database Insertion Tests ───────────────────────────────────────────────
-
-    @Test
-    fun `add with valid page and name inserts entity into DAO`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "Test Page")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        coVerify(exactly = 1) { dao.insert(match { it.page == 42 && it.name == "Test Page" }) }
-    }
-
-    @Test
-    fun `add returns FavoriteAddResult.Added with correct entry`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = "Test Page")
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        val entry = (result as FavoriteAddResult.Added).entry
-        assert(entry.page == 42)
-        assert(entry.name == "Test Page")
-        assert(entry.id == 1)  // mock DAO returns 1
-    }
-
-    @Test
-    fun `add sets createdAt timestamp on entity`() = runBlocking {
-        // Arrange
-        var capturedEntity: FavoriteEntity? = null
-        coEvery { dao.insert(any()) }.invoke { call ->
-            capturedEntity = call.invocation.args[0] as FavoriteEntity
-            1L
-        }
-        val beforeTime = System.currentTimeMillis()
-
-        // Act
-        repository.add(page = 42, name = "Test")
-        val afterTime = System.currentTimeMillis()
-
-        // Assert
-        assert(capturedEntity != null)
-        assert(capturedEntity!!.createdAt >= beforeTime)
-        assert(capturedEntity!!.createdAt <= afterTime)
-    }
-
-    @Test
-    fun `add allows duplicate page numbers - each add creates new entry`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L andThen 2L
-
-        // Act
-        val result1 = repository.add(page = 42, name = "First")
-        val result2 = repository.add(page = 42, name = "Second")
-
-        // Assert
-        assert(result1 is FavoriteAddResult.Added)
-        assert(result2 is FavoriteAddResult.Added)
-        val entry1 = (result1 as FavoriteAddResult.Added).entry
-        val entry2 = (result2 as FavoriteAddResult.Added).entry
-        assert(entry1.page == 42)
-        assert(entry2.page == 42)
-        assert(entry1.id != entry2.id)
-        coVerify(exactly = 2) { dao.insert(any()) }
-    }
-
-    @Test
-    fun `add allows unlimited entries - no application-level cap`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } answers { call -> call.invocation.args[0].let { 1L } }
-        var insertCount = 0L
-        coEvery { dao.insert(any()) } answers { insertCount++; insertCount }
-
-        // Act & Assert: Add 100 favorites with different pages
-        repeat(100) { i ->
-            val result = repository.add(page = (i % 604) + 1, name = "Favorite $i")
-            assert(result is FavoriteAddResult.Added)
-        }
-        coVerify(exactly = 100) { dao.insert(any()) }
-    }
-
-    // ── Exception Handling Tests ───────────────────────────────────────────────
-
-    @Test
-    fun `add returns DatabaseError when DAO insert throws exception`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } throws Exception("Database error")
-
-        // Act
-        val result = repository.add(page = 42, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.DatabaseError)
-    }
-
-    @Test
-    fun `add returns DatabaseError and does not crash on DAO exception`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } throws RuntimeException("Database locked")
-
-        // Act
-        val result = repository.add(page = 42, name = "Test")
-
-        // Assert
-        assert(result is FavoriteAddResult.DatabaseError)
-        coVerify(exactly = 1) { dao.insert(any()) }
-    }
-
-    // ── Edge Cases ─────────────────────────────────────────────────────────────
-
-    @Test
-    fun `add with page 1 and name 50 chars succeeds`() = runBlocking {
-        // Arrange
-        val name = "a".repeat(50)
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 1, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.page == 1)
-        assert((result as FavoriteAddResult.Added).entry.name == name)
-    }
-
-    @Test
-    fun `add with page 604 and default name succeeds`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 604, name = null)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.page == 604)
-        assert((result as FavoriteAddResult.Added).entry.name == "Page 604")
-    }
-
-    @Test
-    fun `add with special characters in name preserves them if <= 50 chars`() = runBlocking {
-        // Arrange
-        val name = "جزء 42 - Part Two #2"
-        coEvery { dao.insert(any()) } returns 1L
-
-        // Act
-        val result = repository.add(page = 42, name = name)
-
-        // Assert
-        assert(result is FavoriteAddResult.Added)
-        assert((result as FavoriteAddResult.Added).entry.name == name)
-    }
-
-    @Test
-    fun `multiple sequential adds produce unique IDs`() = runBlocking {
-        // Arrange
-        coEvery { dao.insert(any()) } returns 1L andThen 2L andThen 3L
-
-        // Act
-        val result1 = repository.add(page = 10, name = "A")
-        val result2 = repository.add(page = 20, name = "B")
-        val result3 = repository.add(page = 30, name = "C")
-
-        // Assert
+    fun `add allows duplicate surat-ayat - each add creates a new entry`() = runTest {
+        val result1 = repository.add(surat = 2, ayat = 42, name = "First")
+        val result2 = repository.add(surat = 2, ayat = 42, name = "Second")
         val id1 = (result1 as FavoriteAddResult.Added).entry.id
         val id2 = (result2 as FavoriteAddResult.Added).entry.id
-        val id3 = (result3 as FavoriteAddResult.Added).entry.id
-        assert(id1 == 1L)
-        assert(id2 == 2L)
-        assert(id3 == 3L)
+        assert(id1 != id2)
+        assert(dao.entities.size == 2)
+    }
+
+    @Test
+    fun `add returns DatabaseError when DAO insert throws`() = runTest {
+        dao.throwOnMutate = true
+        val result = repository.add(surat = 2, ayat = 42, name = "Test")
+        assert(result is FavoriteAddResult.DatabaseError)
+    }
+
+    // ── delete ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun `delete removes an existing entry`() = runTest {
+        val added = (repository.add(surat = 2, ayat = 42, name = "Test") as FavoriteAddResult.Added).entry
+        val result = repository.delete(added.id)
+        assert(result is FavoriteDeleteResult.Deleted)
+        assert(dao.entities.isEmpty())
+    }
+
+    @Test
+    fun `delete is a no-op success for an unknown id`() = runTest {
+        val result = repository.delete(999L)
+        assert(result is FavoriteDeleteResult.Deleted)
+    }
+
+    @Test
+    fun `delete returns DatabaseError when DAO throws`() = runTest {
+        dao.throwOnMutate = true
+        val result = repository.delete(1L)
+        assert(result is FavoriteDeleteResult.DatabaseError)
+    }
+
+    // ── rename ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun `rename stores a valid new name verbatim`() = runTest {
+        val added = (repository.add(surat = 2, ayat = 42, name = "Old") as FavoriteAddResult.Added).entry
+        val result = repository.rename(added.id, "New Name")
+        assert(result is FavoriteRenameResult.Renamed)
+        assert((result as FavoriteRenameResult.Renamed).entry.name == "New Name")
+        assert(dao.entities.first { it.id == added.id }.name == "New Name")
+    }
+
+    @Test
+    fun `rename with a name over 50 chars returns TooLong and keeps the previous name`() = runTest {
+        val added = (repository.add(surat = 2, ayat = 42, name = "Old") as FavoriteAddResult.Added).entry
+        val result = repository.rename(added.id, "a".repeat(51))
+        assert(result is FavoriteRenameResult.TooLong)
+        assert(dao.entities.first { it.id == added.id }.name == "Old")
+    }
+
+    @Test
+    fun `rename with empty name resets to the default surat-ayat name`() = runTest {
+        val added = (repository.add(surat = 2, ayat = 42, name = "Old") as FavoriteAddResult.Added).entry
+        val result = repository.rename(added.id, "")
+        assert((result as FavoriteRenameResult.Renamed).entry.name == "2:42")
+    }
+
+    @Test
+    fun `rename returns DatabaseError when DAO throws`() = runTest {
+        val added = (repository.add(surat = 2, ayat = 42, name = "Old") as FavoriteAddResult.Added).entry
+        dao.throwOnMutate = true
+        val result = repository.rename(added.id, "New")
+        assert(result is FavoriteRenameResult.DatabaseError)
+    }
+
+    // ── isFavorited / findBySuratAyat ───────────────────────────────────────
+
+    @Test
+    fun `isFavorited returns true only for a saved surat-ayat pair`() = runTest {
+        repository.add(surat = 2, ayat = 42, name = "Test")
+        assert(repository.isFavorited(2, 42))
+        assert(!repository.isFavorited(3, 1))
+    }
+
+    @Test
+    fun `findBySuratAyat returns the matching entry or null`() = runTest {
+        repository.add(surat = 2, ayat = 42, name = "Test")
+        assert(repository.findBySuratAyat(2, 42)?.name == "Test")
+        assert(repository.findBySuratAyat(3, 1) == null)
     }
 }

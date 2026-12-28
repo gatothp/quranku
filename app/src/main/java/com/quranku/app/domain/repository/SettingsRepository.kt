@@ -89,14 +89,6 @@ interface SettingsRepository {
     /** Persists [key] as the active reciter URL key. */
     suspend fun setReciterKey(key: String)
 
-    // ── What's New ───────────────────────────────────────────────────────────
-
-    /** The last versionName for which the What's New dialog was shown. Defaults to "". */
-    val lastSeenVersion: Flow<String>
-
-    /** Persists [version] as the last-seen What's New version. */
-    suspend fun setLastSeenVersion(version: String)
-
     // ── Tilawah daily progress adjustment ──────────────────────────────────────
 
     /**

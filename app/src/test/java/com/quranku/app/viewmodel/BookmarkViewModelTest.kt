@@ -127,6 +127,20 @@ class BookmarkViewModelTest {
             return UpdatePageResult.Updated(updated)
         }
 
+        override suspend fun updateTilawahPositionOnly(page: Int, name: String?): BookmarkEntry {
+            val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: tilawahBookmark?.name ?: "Tilawah"
+            val entry = tilawahBookmark?.copy(page = page, name = resolved)
+                ?: BookmarkEntry(nextId++, page, resolved, BookmarkType.TILAWAH)
+            tilawahBookmark = entry
+            rebuildList()
+            return entry
+        }
+
+        override suspend fun undoTilawahMove(currentPage: Int, originalPage: Int) {
+            tilawahBookmark = tilawahBookmark?.copy(page = originalPage)
+            rebuildList()
+        }
+
         override suspend fun rename(id: Long, type: BookmarkType, name: String?): RenameResult {
             if (renameResult is RenameResult.TooLong) return RenameResult.TooLong
             val resolved = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Page 1"

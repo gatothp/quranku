@@ -21,5 +21,9 @@ app/src/main/assets/files/mushaf/madinah_v2/quran_index.json
 *.keystore
 keystore.properties
 
+# Release notes scratch output from scripts/release.py (copy-paste source for the
+# manual Play Console upload; duplicated into CHANGELOG.md, so not worth committing)
+release_notes/
+
 # Mushaf image assets (large binary files, managed outside version control)
 files/

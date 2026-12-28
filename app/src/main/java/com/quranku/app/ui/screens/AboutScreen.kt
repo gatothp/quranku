@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.quranku.app.BuildConfig
 import com.quranku.app.R
 
 /**
@@ -84,7 +85,7 @@ fun AboutScreen(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text  = stringResource(R.string.about_version),
+                text  = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

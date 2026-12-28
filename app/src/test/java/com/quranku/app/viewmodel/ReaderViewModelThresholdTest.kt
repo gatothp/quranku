@@ -61,12 +61,22 @@ class ReaderViewModelThresholdTest {
         override val lockOrientation: Flow<Boolean> = flowOf(false)
         override val landscapeOrientation: Flow<Boolean> = flowOf(false)
         override val translationLanguage: Flow<String> = flowOf("id")
+        override val arabicFontSize: Flow<Float> = flowOf(18f)
+        override val translationFontSize: Flow<Float> = flowOf(14f)
+        override val targetPagesPerDay: Flow<Int> = flowOf(10)
+        override val reciterKey: Flow<String> = flowOf("Alafasy_128kbps")
         override suspend fun setLastPage(page: Int) {}
         override suspend fun setDarkMode(enabled: Boolean) {}
         override suspend fun setActiveEdition(edition: String) {}
         override suspend fun setLockOrientation(enabled: Boolean) {}
         override suspend fun setLandscapeOrientation(enabled: Boolean) {}
         override suspend fun setTranslationLanguage(language: String) {}
+        override suspend fun setArabicFontSize(size: Float) {}
+        override suspend fun setTranslationFontSize(size: Float) {}
+        override suspend fun getOrCreateDeviceId(): String = "test-device"
+        override suspend fun setTargetPagesPerDay(pages: Int) {}
+        override suspend fun setReciterKey(key: String) {}
+        override suspend fun adjustTodayProgress(newDailyProgress: Int) {}
     }
 
     private val fakePageRepo = object : PageImageRepository {
@@ -116,10 +126,13 @@ class ReaderViewModelThresholdTest {
         Dispatchers.resetMain()
     }
 
+    // Density is kept at 1f (the default) throughout, so swipeDistancePx == dp directly
+    // comparable to ReaderViewModel.SWIPE_THRESHOLD_DP (80dp).
+
     // ── Sub-threshold swipes are ignored (Requirement 2.5) ───────────────────
 
     @Test
-    fun `swipe fraction exactly 0 is ignored`() = runTest {
+    fun `swipe distance of 0dp is ignored`() = runTest {
         advanceUntilIdle() // allow init coroutine to run
         val initialPage = viewModel.uiState.value.currentPage
 
@@ -130,30 +143,30 @@ class ReaderViewModelThresholdTest {
     }
 
     @Test
-    fun `swipe fraction 0_10 (10 percent) is ignored`() = runTest {
+    fun `swipe distance of 10dp is ignored`() = runTest {
         advanceUntilIdle()
         val initialPage = viewModel.uiState.value.currentPage
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.10f)
+        viewModel.onSwipe(SwipeDirection.NEXT, 10f)
 
         assertEquals(initialPage, viewModel.uiState.value.currentPage)
     }
 
     @Test
-    fun `swipe fraction just below threshold (0_199) is ignored`() = runTest {
+    fun `swipe distance just below the 80dp threshold is ignored`() = runTest {
         advanceUntilIdle()
         val initialPage = viewModel.uiState.value.currentPage
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.199f)
+        viewModel.onSwipe(SwipeDirection.NEXT, ReaderViewModel.SWIPE_THRESHOLD_DP - 0.1f)
 
         assertEquals(initialPage, viewModel.uiState.value.currentPage)
     }
 
     @Test
-    fun `swipe fraction just below threshold does not emit boundary hint`() = runTest {
+    fun `swipe distance just below threshold does not emit boundary hint`() = runTest {
         advanceUntilIdle()
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.19f)
+        viewModel.onSwipe(SwipeDirection.NEXT, ReaderViewModel.SWIPE_THRESHOLD_DP - 1f)
 
         assertNull(viewModel.uiState.value.boundaryHit)
     }
@@ -161,33 +174,33 @@ class ReaderViewModelThresholdTest {
     // ── At-threshold and above-threshold swipes do navigate ──────────────────
 
     @Test
-    fun `swipe fraction exactly at threshold (0_20) triggers navigation`() = runTest {
+    fun `swipe distance exactly at the 80dp threshold triggers navigation`() = runTest {
         advanceUntilIdle()
         val initialPage = viewModel.uiState.value.currentPage
 
-        viewModel.onSwipe(SwipeDirection.NEXT, ReaderViewModel.SWIPE_THRESHOLD)
+        viewModel.onSwipe(SwipeDirection.NEXT, ReaderViewModel.SWIPE_THRESHOLD_DP)
 
         val expectedPage = minOf(initialPage + 1, ReaderViewModel.MAX_PAGE)
         assertEquals(expectedPage, viewModel.uiState.value.currentPage)
     }
 
     @Test
-    fun `swipe fraction 0_50 (50 percent) triggers navigation`() = runTest {
+    fun `swipe distance of 150dp triggers navigation`() = runTest {
         advanceUntilIdle()
         val initialPage = viewModel.uiState.value.currentPage
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.50f)
+        viewModel.onSwipe(SwipeDirection.NEXT, 150f)
 
         val expectedPage = minOf(initialPage + 1, ReaderViewModel.MAX_PAGE)
         assertEquals(expectedPage, viewModel.uiState.value.currentPage)
     }
 
     @Test
-    fun `swipe fraction 1_0 (100 percent) triggers navigation`() = runTest {
+    fun `swipe distance of 500dp triggers navigation`() = runTest {
         advanceUntilIdle()
         val initialPage = viewModel.uiState.value.currentPage
 
-        viewModel.onSwipe(SwipeDirection.PREVIOUS, 1.0f)
+        viewModel.onSwipe(SwipeDirection.PREVIOUS, 500f)
 
         val expectedPage = maxOf(initialPage - 1, ReaderViewModel.MIN_PAGE)
         assertEquals(expectedPage, viewModel.uiState.value.currentPage)
@@ -219,7 +232,7 @@ class ReaderViewModelThresholdTest {
     fun `PREVIOUS swipe below threshold on page 1 does not emit boundary hint`() = runTest {
         advanceUntilIdle()
 
-        viewModel.onSwipe(SwipeDirection.PREVIOUS, 0.05f) // below threshold
+        viewModel.onSwipe(SwipeDirection.PREVIOUS, 5f) // well below the 80dp threshold
 
         assertNull(viewModel.uiState.value.boundaryHit)
     }
@@ -230,13 +243,13 @@ class ReaderViewModelThresholdTest {
     fun `multiple NEXT swipes from page 1 increment page correctly`() = runTest {
         advanceUntilIdle()
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.3f) // page 1 → 2
+        viewModel.onSwipe(SwipeDirection.NEXT, 100f) // page 1 → 2
         assertEquals(2, viewModel.uiState.value.currentPage)
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.3f) // page 2 → 3
+        viewModel.onSwipe(SwipeDirection.NEXT, 100f) // page 2 → 3
         assertEquals(3, viewModel.uiState.value.currentPage)
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.3f) // page 3 → 4
+        viewModel.onSwipe(SwipeDirection.NEXT, 100f) // page 3 → 4
         assertEquals(4, viewModel.uiState.value.currentPage)
     }
 
@@ -244,7 +257,7 @@ class ReaderViewModelThresholdTest {
     fun `after qualifying NEXT swipe boundaryHit is null for non-edge pages`() = runTest {
         advanceUntilIdle()
 
-        viewModel.onSwipe(SwipeDirection.NEXT, 0.3f)
+        viewModel.onSwipe(SwipeDirection.NEXT, 100f)
 
         // page 1 → 2, not at a boundary
         assertNull(viewModel.uiState.value.boundaryHit)

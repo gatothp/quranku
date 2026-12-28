@@ -133,6 +133,20 @@ class ReaderViewModelTest {
         override suspend fun setLockOrientation(enabled: Boolean) {}
         override suspend fun setLandscapeOrientation(enabled: Boolean) {}
         override suspend fun setTranslationLanguage(language: String) {}
+
+        override val arabicFontSize: Flow<Float> = flowOf(18f)
+        override val translationFontSize: Flow<Float> = flowOf(14f)
+        override suspend fun setArabicFontSize(size: Float) {}
+        override suspend fun setTranslationFontSize(size: Float) {}
+        override suspend fun getOrCreateDeviceId(): String = "test-device"
+
+        override val targetPagesPerDay: Flow<Int> = flowOf(10)
+        override suspend fun setTargetPagesPerDay(pages: Int) {}
+
+        override val reciterKey: Flow<String> = flowOf("Alafasy_128kbps")
+        override suspend fun setReciterKey(key: String) {}
+
+        override suspend fun adjustTodayProgress(newDailyProgress: Int) {}
     }
 
     /**

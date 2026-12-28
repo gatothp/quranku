@@ -1,6 +1,7 @@
 package com.quranku.app.data
 
 import com.quranku.app.data.room.ReadingEventDao
+import com.quranku.app.data.room.ReadingEventEntity
 import com.quranku.app.data.room.SyncedStatsDao
 import com.quranku.app.data.room.toDomain
 import com.quranku.app.data.room.toEntity
@@ -137,8 +138,7 @@ class ReadingStatsRepositoryImpl(
                 if (removed >= toRemove) break
                 val eventDate = LocalDate.parse(event.date)
                 if (eventDate == date) {
-                    eventDao.deleteEvent(event.id)
-                    removed += event.pagesRead
+                    removed += removeOrSplit(event, toRemove - removed)
                 }
             }
         }
@@ -229,9 +229,8 @@ class ReadingStatsRepositoryImpl(
             val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
             if (d == date) continue
             if (!inCurrentBand(d)) continue
-            eventDao.deleteEvent(event.id)
             deleted += event.id
-            removed += event.pagesRead
+            removed += removeOrSplit(event, toRemove - removed)
         }
         // Pass 2: today's events (UI validation should normally prevent reaching here)
         if (removed < toRemove) {
@@ -240,8 +239,7 @@ class ReadingStatsRepositoryImpl(
                 if (event.id in deleted) continue
                 val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
                 if (d != date) continue
-                eventDao.deleteEvent(event.id)
-                removed += event.pagesRead
+                removed += removeOrSplit(event, toRemove - removed)
             }
         }
     }
@@ -266,9 +264,8 @@ class ReadingStatsRepositoryImpl(
             val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
             if (!inCurrentMonth(d)) continue
             if (inCurrentBand(d)) continue          // skip week-band events
-            eventDao.deleteEvent(event.id)
             deleted += event.id
-            removed += event.pagesRead
+            removed += removeOrSplit(event, toRemove - removed)
         }
         // Pass 2: week-band events (UI validation should normally prevent reaching here)
         if (removed < toRemove) {
@@ -277,11 +274,31 @@ class ReadingStatsRepositoryImpl(
                 if (event.id in deleted) continue
                 val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
                 if (inCurrentMonth(d) && inCurrentBand(d)) {
-                    eventDao.deleteEvent(event.id)
-                    removed += event.pagesRead
+                    removed += removeOrSplit(event, toRemove - removed)
                 }
             }
         }
+    }
+
+    /**
+     * Removes [pagesToRemove] pages' worth of [event].
+     *
+     * If [pagesToRemove] covers the whole event, it is deleted outright. Otherwise the
+     * event is deleted and replaced with a smaller event on the same date holding the
+     * remainder, so a removal never overshoots past the exact amount requested — e.g.
+     * removing 5 pages from a 20-page event leaves a 15-page event behind instead of
+     * deleting all 20.
+     *
+     * Returns the number of pages actually removed (== min(pagesToRemove, event.pagesRead)).
+     */
+    private suspend fun removeOrSplit(event: ReadingEventEntity, pagesToRemove: Int): Int {
+        val take = minOf(pagesToRemove, event.pagesRead)
+        eventDao.deleteEvent(event.id)
+        val remainder = event.pagesRead - take
+        if (remainder > 0) {
+            eventDao.insert(event.copy(id = 0, pagesRead = remainder))
+        }
+        return take
     }
 
     /**

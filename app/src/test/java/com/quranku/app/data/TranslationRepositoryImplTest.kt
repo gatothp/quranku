@@ -258,7 +258,7 @@ class TranslationRepositoryImplTest {
         val corpus = repo.corpus()
         val result = repo.search("Allah", corpus)
         assertTrue(result.matches.isNotEmpty())
-        assertTrue(result.matches.all { it.text.contains("Allah", ignoreCase = true) })
+        assertTrue(result.matches.all { it.snippet.contains("Allah", ignoreCase = true) })
     }
 
     @Test

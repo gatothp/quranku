@@ -215,7 +215,7 @@
 
     <!-- ── AboutScreen ───────────────────────────────────────────────────── -->
     <string name="about_logo_desc">Quranku logo</string>
-    <string name="about_version">Version 1.0.0</string>
+    <string name="about_version">Version %1$s</string>
     <string name="about_description">This app helps us to read and understand the Quran.</string>
     <string name="about_feedback_label">For comments or feedback, please visit</string>
     <string name="about_credits_title">Thanks to:</string>

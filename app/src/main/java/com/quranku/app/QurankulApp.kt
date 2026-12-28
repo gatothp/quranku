@@ -43,7 +43,6 @@ import com.quranku.app.ui.screens.SearchScreen
 import com.quranku.app.ui.screens.SetupScreen
 import com.quranku.app.ui.screens.SettingsSheet
 import com.quranku.app.ui.screens.SingleAyatTranslationSheet
-import com.quranku.app.ui.screens.WhatsNewDialog
 import com.quranku.app.ui.screens.SuratJuzScreen
 import com.quranku.app.domain.model.AyatRef
 import com.quranku.app.domain.model.RangePlaybackConfig
@@ -351,19 +350,6 @@ fun QurankulApp() {
     }
 
     // ── Periodic foreground refresh of reading stats ─────────────────────────
-    // ── What's New dialog ─────────────────────────────────────────────────────
-    val lastSeenVersion by app.settingsRepository.lastSeenVersion.collectAsState(initial = null)
-    val currentVersion = remember { com.quranku.app.BuildConfig.VERSION_NAME }
-
-    if (lastSeenVersion != null && lastSeenVersion != currentVersion) {
-        WhatsNewDialog(
-            currentVersion    = currentVersion,
-            lastSeenVersion   = lastSeenVersion!!,
-            onDismiss         = {
-                scope.launch { app.settingsRepository.setLastSeenVersion(currentVersion) }
-            },
-        )
-    }
 
     // ── Google Sign-In launcher (legacy API — reliable on all Android devices) ──
     val signInLauncher = rememberLauncherForActivityResult(

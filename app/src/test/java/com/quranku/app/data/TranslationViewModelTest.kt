@@ -7,6 +7,7 @@ import com.quranku.app.domain.model.QuranIndex
 import com.quranku.app.domain.model.SearchResult
 import com.quranku.app.domain.model.SuratInfo
 import com.quranku.app.domain.model.SuratJuzListItem
+import com.quranku.app.domain.repository.ArabicTextRepository
 import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import com.quranku.app.viewmodel.PageAyatItem
@@ -138,6 +139,12 @@ class TranslationViewModelTest {
             SearchResult(emptyList(), false)
     }
 
+    /** No Arabic text available in these fixtures — views fall back to null. */
+    private val fakeArabicTextRepo = object : ArabicTextRepository {
+        override suspend fun arabicText(surat: Int, ayat: Int): String? = null
+        override suspend fun load() {}
+    }
+
     private lateinit var viewModel: TranslationViewModel
     private val testDispatcher = StandardTestDispatcher()
 
@@ -146,7 +153,8 @@ class TranslationViewModelTest {
         Dispatchers.setMain(testDispatcher)
         viewModel = TranslationViewModel(
             translationRepository = fakeTranslationRepo,
-            indexRepository = fakeIndexRepo
+            indexRepository = fakeIndexRepo,
+            arabicTextRepository = fakeArabicTextRepo
         )
     }
 

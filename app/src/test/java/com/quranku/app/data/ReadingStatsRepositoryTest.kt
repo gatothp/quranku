@@ -2,6 +2,8 @@ package com.quranku.app.data
 
 import com.quranku.app.data.room.ReadingEventDao
 import com.quranku.app.data.room.ReadingEventEntity
+import com.quranku.app.data.room.SyncedStatsDao
+import com.quranku.app.data.room.SyncedStatsEntity
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
 import com.quranku.app.domain.repository.ReadingStatsRepository
@@ -10,39 +12,55 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.WeekFields
-import java.util.Locale
 
 /**
  * Unit tests for [ReadingStatsRepository.aggregate] (pure logic) and
- * [ReadingStatsRepositoryImpl] (with an in-memory fake DAO).
+ * [ReadingStatsRepositoryImpl] (with in-memory fake DAOs).
  *
  * The [ReadingStatsRepository.aggregate] function is the property-tested core of the
  * Statistics feature; these example-based tests cover key edge cases and boundary
  * conditions (Requirements 12.2 – 12.6).
  *
- * [ReadingStatsRepositoryImpl] is tested via a minimal in-memory [ReadingEventDao]
- * implementation, keeping the JVM tests free of Android/Room runtime dependencies.
+ * Periods follow the fixed-band model documented on [ReadingStatsRepository]:
+ * - Daily: same calendar date.
+ * - Weekly: fixed 7-day bands anchored to the 1st of the month (1-7, 8-14, 15-21,
+ *   22-28, 29-end), matched via [ReadingStatsRepository.weekBand].
+ * - Monthly: same calendar month/year.
+ *
+ * [ReadingStatsRepositoryImpl] is tested via minimal in-memory fake DAOs, keeping the
+ * JVM tests free of Android/Room runtime dependencies.
  */
 class ReadingStatsRepositoryTest {
 
-    // A stable reference date: Monday 2024-01-15 (in the middle of a week and month).
+    // A stable reference date: Monday 2024-01-15 (band 3: days 15–21), mid-month.
     private val referenceDate: LocalDate = LocalDate.of(2024, 1, 15)
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /** Returns the first day of the week containing [date] according to the default locale. */
-    private fun weekStart(date: LocalDate): LocalDate {
-        val weekFields = WeekFields.of(Locale.getDefault())
-        return date.with(weekFields.dayOfWeek(), 1)
+    /** Returns the first day of the fixed week band containing [date]. */
+    private fun bandStart(date: LocalDate): LocalDate {
+        val start = when {
+            date.dayOfMonth <= 7  -> 1
+            date.dayOfMonth <= 14 -> 8
+            date.dayOfMonth <= 21 -> 15
+            date.dayOfMonth <= 28 -> 22
+            else                   -> 29
+        }
+        return date.withDayOfMonth(start)
     }
 
-    /** Returns the last day of the week containing [date] according to the default locale. */
-    private fun weekEnd(date: LocalDate): LocalDate {
-        val weekFields = WeekFields.of(Locale.getDefault())
-        return date.with(weekFields.dayOfWeek(), 7)
+    /** Returns the last day of the fixed week band containing [date]. */
+    private fun bandEnd(date: LocalDate): LocalDate {
+        val daysInMonth = date.month.length(date.isLeapYear)
+        val end = when {
+            date.dayOfMonth <= 7  -> 7
+            date.dayOfMonth <= 14 -> 14
+            date.dayOfMonth <= 21 -> 21
+            date.dayOfMonth <= 28 -> 28
+            else                   -> daysInMonth
+        }
+        return date.withDayOfMonth(end)
     }
 
     private fun event(pages: Int, date: LocalDate) = ReadingEvent(pagesRead = pages, date = date)
@@ -102,12 +120,12 @@ class ReadingStatsRepositoryTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // aggregate – weekly
+    // aggregate – weekly (fixed band)
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `aggregate sums pages for events within the same week`() {
-        val start = weekStart(referenceDate)
+    fun `aggregate sums pages for events within the same week band`() {
+        val start = bandStart(referenceDate)
         val events = listOf(
             event(5, start),
             event(3, start.plusDays(2)),
@@ -118,16 +136,16 @@ class ReadingStatsRepositoryTest {
     }
 
     @Test
-    fun `aggregate weekly is 0 when all events are outside the reference week`() {
-        val prevWeek = referenceDate.minusWeeks(1)
-        val events = listOf(event(10, prevWeek))
+    fun `aggregate weekly is 0 when all events are outside the reference band`() {
+        val prevBand = bandStart(referenceDate).minusDays(1) // day 14 → band 2
+        val events = listOf(event(10, prevBand))
         val stats = aggregate(events)
         assertEquals(0, stats.weekly)
     }
 
     @Test
-    fun `aggregate weekly excludes the day before the week start`() {
-        val start = weekStart(referenceDate)
+    fun `aggregate weekly excludes the day before the band start`() {
+        val start = bandStart(referenceDate)
         val events = listOf(
             event(9, start.minusDays(1)),
             event(1, start)
@@ -137,8 +155,8 @@ class ReadingStatsRepositoryTest {
     }
 
     @Test
-    fun `aggregate weekly excludes the day after the week end`() {
-        val end = weekEnd(referenceDate)
+    fun `aggregate weekly excludes the day after the band end`() {
+        val end = bandEnd(referenceDate)
         val events = listOf(
             event(9, end.plusDays(1)),
             event(1, end)
@@ -148,9 +166,9 @@ class ReadingStatsRepositoryTest {
     }
 
     @Test
-    fun `aggregate weekly includes both the week start and week end`() {
-        val start = weekStart(referenceDate)
-        val end = weekEnd(referenceDate)
+    fun `aggregate weekly includes both the band start and band end`() {
+        val start = bandStart(referenceDate)
+        val end = bandEnd(referenceDate)
         val events = listOf(event(4, start), event(6, end))
         val stats = aggregate(events)
         assertEquals(10, stats.weekly)
@@ -223,9 +241,9 @@ class ReadingStatsRepositoryTest {
     @Test
     fun `aggregate daily is always a subset of weekly total`() {
         val events = listOf(
-            event(3, referenceDate),                   // counts for all three
-            event(5, weekStart(referenceDate)),        // counts for weekly + monthly only
-            event(2, referenceDate.withDayOfMonth(1)) // counts for monthly only (may not be in same week)
+            event(3, referenceDate),                    // counts for all three
+            event(5, referenceDate.plusDays(1)),         // same band, different day: weekly + monthly only
+            event(2, referenceDate.withDayOfMonth(1))    // counts for monthly only (different band)
         )
         val stats = aggregate(events)
         // Daily is exactly what's on referenceDate
@@ -242,20 +260,22 @@ class ReadingStatsRepositoryTest {
 
     @Test
     fun `aggregate with events spanning multiple periods aggregates each correctly`() {
-        // Build events across several weeks and months
-        val thisMonthPrevWeek = weekStart(referenceDate).minusWeeks(1)
+        // Build events across several bands and months
+        val prevBandDate = bandStart(referenceDate).minusDays(1) // previous band, same month
         val prevMonthDate = referenceDate.minusMonths(1)
 
         val events = listOf(
-            event(10, referenceDate),        // day + week + month
-            event(5, thisMonthPrevWeek),     // may be in same month depending on locale week start
-            event(3, prevMonthDate)          // previous month — excluded from all three periods
+            event(10, referenceDate),    // day + week + month
+            event(5, prevBandDate),      // same month, different band
+            event(3, prevMonthDate)      // previous month — excluded from all three periods
         )
         val stats = aggregate(events)
 
         assertEquals(10, stats.daily)
-        // weekly: only events in same week as referenceDate
-        assert(stats.weekly >= 10) { "weekly should include today's 10 pages" }
+        // weekly: only events in same band as referenceDate
+        assertEquals(10, stats.weekly)
+        // monthly: today's event + the previous-band (but same month) event
+        assertEquals(15, stats.monthly)
         // previous month event should not be counted in any period
         val prevMonthStats = aggregate(listOf(event(3, prevMonthDate)))
         assertEquals(0, prevMonthStats.daily, "prev month event should not count for daily")
@@ -281,12 +301,12 @@ class ReadingStatsRepositoryTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // ReadingStatsRepositoryImpl – in-memory fake DAO
+    // ReadingStatsRepositoryImpl – in-memory fake DAOs
     // ─────────────────────────────────────────────────────────────────────────
 
     /** In-memory fake DAO — no Room, no Android runtime needed. */
     private class FakeReadingEventDao : ReadingEventDao {
-        private val events = mutableListOf<ReadingEventEntity>()
+        val events = mutableListOf<ReadingEventEntity>()
         private var nextId = 1L
 
         override suspend fun insert(event: ReadingEventEntity) {
@@ -294,15 +314,46 @@ class ReadingStatsRepositoryTest {
         }
 
         override suspend fun getAllEvents(): List<ReadingEventEntity> = events.toList()
+
+        override suspend fun deleteEvent(id: Long) {
+            events.removeAll { it.id == id }
+        }
+    }
+
+    /** In-memory fake DAO for the `synced_stats` table — no remote devices by default. */
+    private class FakeSyncedStatsDao : SyncedStatsDao {
+        private val byDevice = mutableMapOf<String, SyncedStatsEntity>()
+
+        override suspend fun upsert(stats: SyncedStatsEntity) {
+            byDevice[stats.deviceId] = stats
+        }
+
+        override suspend fun getAll(): List<SyncedStatsEntity> = byDevice.values.toList()
+
+        override suspend fun getForDevice(deviceId: String): SyncedStatsEntity? = byDevice[deviceId]
+
+        override suspend fun deleteForDevice(deviceId: String) {
+            byDevice.remove(deviceId)
+        }
+
+        override suspend fun deleteAll() {
+            byDevice.clear()
+        }
     }
 
     private lateinit var fakeDao: FakeReadingEventDao
+    private lateinit var fakeSyncedStatsDao: FakeSyncedStatsDao
     private lateinit var repository: ReadingStatsRepositoryImpl
 
     @BeforeEach
     fun setUpRepo() {
         fakeDao = FakeReadingEventDao()
-        repository = ReadingStatsRepositoryImpl(fakeDao)
+        fakeSyncedStatsDao = FakeSyncedStatsDao()
+        repository = ReadingStatsRepositoryImpl(
+            eventDao = fakeDao,
+            syncedStatsDao = fakeSyncedStatsDao,
+            deviceIdProvider = { "test-device" }
+        )
     }
 
     @Test
@@ -374,19 +425,53 @@ class ReadingStatsRepositoryTest {
     @Test
     fun `multiple events on different days are aggregated correctly by statsFor`() = runTest {
         repository.recordReadingEvent(2, referenceDate)
-        repository.recordReadingEvent(3, weekStart(referenceDate))
+        repository.recordReadingEvent(3, bandEnd(referenceDate)) // same band, different day
         repository.recordReadingEvent(10, referenceDate.minusMonths(2)) // excluded
 
         val stats = repository.statsFor(referenceDate)
         assertEquals(2, stats.daily)
-        assert(stats.weekly >= 2) { "weekly should include at least today's 2" }
-        // monthly: only events within same year-month
-        val monthlyExpected = listOf(
-            event(2, referenceDate),
-            event(3, weekStart(referenceDate))
-        ).filter { e ->
-            e.date.year == referenceDate.year && e.date.month == referenceDate.month
-        }.sumOf { it.pagesRead }
-        assertEquals(monthlyExpected, stats.monthly)
+        assertEquals(5, stats.weekly) // today's 2 + band-start's 3
+        assertEquals(5, stats.monthly) // same as weekly here, two-month-old event excluded
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // adjustDailyProgress / adjustWeeklyProgress / adjustMonthlyProgress
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `adjustDailyProgress with positive delta records a new event`() = runTest {
+        val newDaily = repository.adjustDailyProgress(5, referenceDate)
+        assertEquals(5, newDaily)
+        assertEquals(5, repository.statsFor(referenceDate).daily)
+    }
+
+    @Test
+    fun `adjustDailyProgress with negative delta reduces an existing event without overshooting`() = runTest {
+        repository.recordReadingEvent(20, referenceDate)
+        val newDaily = repository.adjustDailyProgress(-5, referenceDate)
+        // Must land exactly on 15, not drop to 0 by deleting the whole 20-page event.
+        assertEquals(15, newDaily)
+        assertEquals(15, repository.statsFor(referenceDate).daily)
+    }
+
+    @Test
+    fun `adjustDailyProgress with zero delta is a no-op`() = runTest {
+        repository.recordReadingEvent(8, referenceDate)
+        val newDaily = repository.adjustDailyProgress(0, referenceDate)
+        assertEquals(8, newDaily)
+    }
+
+    @Test
+    fun `adjustWeeklyProgress with negative delta reduces without overshooting`() = runTest {
+        repository.recordReadingEvent(20, bandStart(referenceDate))
+        val newStats = repository.adjustWeeklyProgress(-5, referenceDate)
+        assertEquals(15, newStats.weekly)
+    }
+
+    @Test
+    fun `adjustMonthlyProgress with negative delta reduces without overshooting`() = runTest {
+        repository.recordReadingEvent(20, referenceDate.withDayOfMonth(1))
+        val newStats = repository.adjustMonthlyProgress(-5, referenceDate)
+        assertEquals(15, newStats.monthly)
     }
 }
