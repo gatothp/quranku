@@ -31,8 +31,7 @@ class ViewModelFactory(
 
         modelClass.isAssignableFrom(NavigationViewModel::class.java) ->
             NavigationViewModel(
-                quranIndexRepository = app.quranIndexRepository,
-                translationRepository = app.translationRepository
+                quranIndexRepository = app.quranIndexRepository
             ) as T
 
         modelClass.isAssignableFrom(BookmarkViewModel::class.java) ->
@@ -44,6 +43,7 @@ class ViewModelFactory(
             SearchViewModel(
                 translationRepository = app.translationRepository,
                 settingsRepository    = app.settingsRepository,
+                quranIndexRepository  = app.quranIndexRepository,
             ) as T
 
         modelClass.isAssignableFrom(TranslationViewModel::class.java) ->

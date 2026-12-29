@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.quranku.app.domain.model.SuratJuzListItem
 import com.quranku.app.domain.repository.QuranIndexRepository
-import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,14 +75,21 @@ data class NavigationUiState(
  * a specific error message is produced.
  */
 class NavigationViewModel(
-    private val quranIndexRepository: QuranIndexRepository,
-    private val translationRepository: TranslationRepository
+    private val quranIndexRepository: QuranIndexRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NavigationUiState())
     val uiState: StateFlow<NavigationUiState> = _uiState.asStateFlow()
 
-    /** Surah names loaded from the database, keyed by surat number (1..114). */
+    /**
+     * Surah names keyed by surat number (1..114), for the Go-to autocomplete, the reader's
+     * top-bar title, and the Surat/Juz browser.
+     *
+     * These are the canonical transliterated names from quran.xlsx (sheet "surat-ayat",
+     * column B), sourced via [QuranIndexRepository.surats]. They must NOT come from the
+     * Indonesian-translated meaning names (e.g. "Pembukaan") used elsewhere in the
+     * translation UI — those are a different, unrelated naming scheme.
+     */
     private val _surahNames = MutableStateFlow<Map<Int, String>>(emptyMap())
     val surahNames: StateFlow<Map<Int, String>> = _surahNames.asStateFlow()
 
@@ -107,34 +113,18 @@ class NavigationViewModel(
 
     /**
      * Loads the browse list from the repository and populates [NavigationUiState.browseUiState].
-     * Uses surah names from the database when available.
+     * Surat names come straight from the index (see [_surahNames] docs) — no translation
+     * lookup or name substitution here.
      */
     private fun loadBrowseList() {
         viewModelScope.launch {
             // Ensure the index is loaded (no-op if already cached).
             quranIndexRepository.load()
-            val dbNames = translationRepository.allSurahNames()
 
-            // Fall back to transliterated names from the index when the translation pack
-            // is not yet accessible (e.g. getPackLocation() returned null at repo init).
-            val resolvedNames: Map<Int, String> = if (dbNames.isNotEmpty()) {
-                dbNames
-            } else {
-                quranIndexRepository.surats()
-                    .mapIndexed { idx, info -> (idx + 1) to info.transliteratedName }
-                    .toMap()
-            }
-            _surahNames.value = resolvedNames
+            _surahNames.value = quranIndexRepository.surats()
+                .associate { it.number to it.transliteratedName }
 
-            val items = quranIndexRepository.suratJuzBrowse().map { item ->
-                when (item) {
-                    is SuratJuzListItem.SuratRow -> {
-                        val dbName = resolvedNames[item.number]
-                        if (dbName != null) item.copy(name = dbName) else item
-                    }
-                    else -> item
-                }
-            }
+            val items = quranIndexRepository.suratJuzBrowse()
             _uiState.update { current ->
                 current.copy(browseUiState = SuratJuzBrowseUiState(items = items))
             }

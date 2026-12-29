@@ -197,7 +197,7 @@
     <string name="search_navigate_up_desc">Kembali</string>
     <string name="search_submit_desc">Cari</string>
     <string name="search_idle_state">Cari terjemahan Indonesia ayat apa saja.</string>
-    <string name="search_page_label">Halaman %1$d</string>
+    <string name="search_page_label">Hal %1$d</string>
 
     <!-- ── AboutScreen ───────────────────────────────────────────────────── -->
     <string name="about_logo_desc">Logo Quranku</string>

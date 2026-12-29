@@ -94,8 +94,8 @@ android {
         applicationId = "com.quran_ku.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.2.2"
+        versionCode = 19
+        versionName = "1.2.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

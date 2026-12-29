@@ -436,22 +436,109 @@ class ReadingStatsRepositoryTest {
 
     // ─────────────────────────────────────────────────────────────────────────
     // adjustDailyProgress / adjustWeeklyProgress / adjustMonthlyProgress
+    // Rebuild approach: each adjustment is fully isolated.
+    // Starting state for all tests: D=10, W=20, M=30
+    //   bin1 (today) = 10, bin2 (non-today band) = 10, bin3 (non-band month) = 10
     // ─────────────────────────────────────────────────────────────────────────
 
-    @Test
-    fun `adjustDailyProgress with positive delta records a new event`() = runTest {
-        val newDaily = repository.adjustDailyProgress(5, referenceDate)
-        assertEquals(5, newDaily)
-        assertEquals(5, repository.statsFor(referenceDate).daily)
+    private suspend fun seedInitialState() {
+        // bin1: 10 pages on referenceDate (today)
+        repository.recordReadingEvent(10, referenceDate)
+        // bin2: 10 pages on the last day of the same band (≠ today)
+        repository.recordReadingEvent(10, bandEnd(referenceDate))
+        // bin3: 10 pages on a day in a different band of the same month
+        repository.recordReadingEvent(10, referenceDate.withDayOfMonth(1))
+        // Verify seeded correctly
+        val s = repository.statsFor(referenceDate)
+        assertEquals(10, s.daily);  assertEquals(20, s.weekly);  assertEquals(30, s.monthly)
     }
 
     @Test
-    fun `adjustDailyProgress with negative delta reduces an existing event without overshooting`() = runTest {
+    fun `adjustDailyProgress isolates change to daily only`() = runTest {
+        seedInitialState()
+        repository.adjustDailyProgress(2, referenceDate)   // delta +2 → D:10→12
+        val s = repository.statsFor(referenceDate)
+        assertEquals(12, s.daily,   "daily should be 12")
+        assertEquals(20, s.weekly,  "weekly must be unchanged")
+        assertEquals(30, s.monthly, "monthly must be unchanged")
+    }
+
+    @Test
+    fun `adjustDailyProgress decrease isolates change to daily only`() = runTest {
+        seedInitialState()
+        repository.adjustDailyProgress(-3, referenceDate)  // delta -3 → D:10→7
+        val s = repository.statsFor(referenceDate)
+        assertEquals(7,  s.daily,   "daily should be 7")
+        assertEquals(20, s.weekly,  "weekly must be unchanged")
+        assertEquals(30, s.monthly, "monthly must be unchanged")
+    }
+
+    @Test
+    fun `adjustWeeklyProgress isolates change to weekly only`() = runTest {
+        seedInitialState()
+        repository.adjustWeeklyProgress(3, referenceDate)  // delta +3 → W:20→23
+        val s = repository.statsFor(referenceDate)
+        assertEquals(10, s.daily,   "daily must be unchanged")
+        assertEquals(23, s.weekly,  "weekly should be 23")
+        assertEquals(30, s.monthly, "monthly must be unchanged")
+    }
+
+    @Test
+    fun `adjustWeeklyProgress decrease isolates change to weekly only`() = runTest {
+        seedInitialState()
+        repository.adjustWeeklyProgress(-5, referenceDate) // delta -5 → W:20→15
+        val s = repository.statsFor(referenceDate)
+        assertEquals(10, s.daily,   "daily must be unchanged")
+        assertEquals(15, s.weekly,  "weekly should be 15")
+        assertEquals(30, s.monthly, "monthly must be unchanged")
+    }
+
+    @Test
+    fun `adjustMonthlyProgress isolates change to monthly only`() = runTest {
+        seedInitialState()
+        repository.adjustMonthlyProgress(5, referenceDate) // delta +5 → M:30→35
+        val s = repository.statsFor(referenceDate)
+        assertEquals(10, s.daily,   "daily must be unchanged")
+        assertEquals(20, s.weekly,  "weekly must be unchanged")
+        assertEquals(35, s.monthly, "monthly should be 35")
+    }
+
+    @Test
+    fun `adjustMonthlyProgress decrease isolates change to monthly only`() = runTest {
+        seedInitialState()
+        repository.adjustMonthlyProgress(-5, referenceDate) // delta -5 → M:30→25
+        val s = repository.statsFor(referenceDate)
+        assertEquals(10, s.daily,   "daily must be unchanged")
+        assertEquals(20, s.weekly,  "weekly must be unchanged")
+        assertEquals(25, s.monthly, "monthly should be 25")
+    }
+
+    @Test
+    fun `adjustDailyProgress works from all-bin1 state (natural reading)`() = runTest {
+        // Natural state: all events on today, D=W=M=20
         repository.recordReadingEvent(20, referenceDate)
-        val newDaily = repository.adjustDailyProgress(-5, referenceDate)
-        // Must land exactly on 15, not drop to 0 by deleting the whole 20-page event.
-        assertEquals(15, newDaily)
-        assertEquals(15, repository.statsFor(referenceDate).daily)
+        assertEquals(20, repository.statsFor(referenceDate).daily)
+        assertEquals(20, repository.statsFor(referenceDate).weekly)
+
+        repository.adjustDailyProgress(-8, referenceDate)  // D:20→12
+        val s = repository.statsFor(referenceDate)
+        assertEquals(12, s.daily,   "daily should be 12")
+        assertEquals(20, s.weekly,  "weekly must be unchanged")
+        assertEquals(20, s.monthly, "monthly must be unchanged")
+    }
+
+    @Test
+    fun `adjustWeeklyProgress works from all-bin1 state (natural reading)`() = runTest {
+        // Natural state: D=W=M=20 (all bin1, bin2=0, bin3=0).
+        // Setting W=23 when M was only 20 would violate M ≥ W, so M is naturally
+        // bumped to 23 (the minimum valid monthly). This is correct behaviour.
+        repository.recordReadingEvent(20, referenceDate)
+
+        repository.adjustWeeklyProgress(3, referenceDate)  // W:20→23
+        val s = repository.statsFor(referenceDate)
+        assertEquals(20, s.daily,   "daily must be unchanged")
+        assertEquals(23, s.weekly,  "weekly should be 23")
+        assertEquals(23, s.monthly, "monthly bumped to W when it was equal to old W")
     }
 
     @Test
@@ -459,19 +546,5 @@ class ReadingStatsRepositoryTest {
         repository.recordReadingEvent(8, referenceDate)
         val newDaily = repository.adjustDailyProgress(0, referenceDate)
         assertEquals(8, newDaily)
-    }
-
-    @Test
-    fun `adjustWeeklyProgress with negative delta reduces without overshooting`() = runTest {
-        repository.recordReadingEvent(20, bandStart(referenceDate))
-        val newStats = repository.adjustWeeklyProgress(-5, referenceDate)
-        assertEquals(15, newStats.weekly)
-    }
-
-    @Test
-    fun `adjustMonthlyProgress with negative delta reduces without overshooting`() = runTest {
-        repository.recordReadingEvent(20, referenceDate.withDayOfMonth(1))
-        val newStats = repository.adjustMonthlyProgress(-5, referenceDate)
-        assertEquals(15, newStats.monthly)
     }
 }

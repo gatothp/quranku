@@ -2,7 +2,13 @@ package com.quranku.app.viewmodel
 
 import com.quranku.app.domain.TranslationSearch
 import com.quranku.app.domain.model.AyatEntry
+import com.quranku.app.domain.model.AyatRef
+import com.quranku.app.domain.model.JuzInfo
+import com.quranku.app.domain.model.QuranIndex
 import com.quranku.app.domain.model.SearchResult
+import com.quranku.app.domain.model.SuratInfo
+import com.quranku.app.domain.model.SuratJuzListItem
+import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.SettingsRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +132,30 @@ class SearchViewModelTest {
             TranslationSearch.search(query, corpus)
     }
 
+    /**
+     * Minimal fake [QuranIndexRepository] — only [arabicSuratName] (plus [load]) is
+     * exercised by [SearchViewModel]; every other method is an unused stub.
+     */
+    private class FakeQuranIndexRepository : QuranIndexRepository {
+        override suspend fun load(): QuranIndex = QuranIndex(
+            surats = emptyList(), juz = emptyList(), ayatToPage = emptyMap(),
+            pageToAyats = emptyMap(), juzFolderForPage = emptyMap()
+        )
+        override fun pageForAyat(surat: Int, ayat: Int): Result<Int> = Result.failure(UnsupportedOperationException())
+        override fun pageForSurat(surat: Int): Result<Int> = Result.failure(UnsupportedOperationException())
+        override fun ayatsOnPage(page: Int): List<AyatRef> = emptyList()
+        override fun pageForJuz(juz: Int): Result<Int> = Result.failure(UnsupportedOperationException())
+        override fun juzFolderForPage(page: Int): Result<Int> = Result.failure(UnsupportedOperationException())
+        override fun surats(): List<SuratInfo> = emptyList()
+        override fun juzList(): List<JuzInfo> = emptyList()
+        override fun suratJuzBrowse(): List<SuratJuzListItem> = emptyList()
+        override fun ayatExists(surat: Int, ayat: Int): Boolean = false
+        override fun maxAyat(surat: Int): Int = 0
+        override fun arabicSuratName(surat: Int): Result<String> =
+            if (surat in 1..114) Result.success("Surat $surat")
+            else Result.failure(IllegalArgumentException("surat $surat out of range"))
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /** Builds an [AyatEntry] with page = surat * 10 + ayat for easy tracing. */
@@ -151,6 +181,7 @@ class SearchViewModelTest {
         SearchViewModel(
             translationRepository = FakeTranslationRepository(corpus),
             settingsRepository    = FakeSettingsRepository(),
+            quranIndexRepository  = FakeQuranIndexRepository(),
         )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -278,6 +309,7 @@ class SearchViewModelTest {
         val vm = SearchViewModel(
             translationRepository = repo,
             settingsRepository    = FakeSettingsRepository(),
+            quranIndexRepository  = FakeQuranIndexRepository(),
         )
 
         vm.onQueryChanged("   ")
@@ -563,6 +595,7 @@ class SearchViewModelTest {
         val vm = SearchViewModel(
             translationRepository = repo,
             settingsRepository    = FakeSettingsRepository(),
+            quranIndexRepository  = FakeQuranIndexRepository(),
         )
         vm.onQueryChanged("Allah")
 
@@ -578,6 +611,7 @@ class SearchViewModelTest {
         val vm = SearchViewModel(
             translationRepository = repo,
             settingsRepository    = FakeSettingsRepository(),
+            quranIndexRepository  = FakeQuranIndexRepository(),
         )
 
         vm.onQueryChanged("Allah")

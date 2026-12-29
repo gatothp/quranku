@@ -1,7 +1,6 @@
 package com.quranku.app.data
 
 import com.quranku.app.data.room.ReadingEventDao
-import com.quranku.app.data.room.ReadingEventEntity
 import com.quranku.app.data.room.SyncedStatsDao
 import com.quranku.app.data.room.toDomain
 import com.quranku.app.data.room.toEntity
@@ -111,86 +110,72 @@ class ReadingStatsRepositoryImpl(
         eventDao.getAllEvents().map { it.toDomain() }
 
     /**
-     * Adjusts this device's daily progress by [delta] (local events only).
+     * Sets today's reading progress to (current + [delta]) in isolation.
      *
-     * For positive delta: records a new [ReadingEvent] with pagesRead = delta.
-     * For negative delta: removes recent reading events on [date] (highest id first)
-     * until the total removed matches abs(delta).
-     *
-     * Returns the new combined daily total after adjustment.
+     * Rebuilds bin 1 (today) to the new daily value, then rebuilds bin 2
+     * (non-today band) to keep weekly unchanged.  Bin 3 is not touched, so
+     * monthly is also unchanged.
      *
      * Requirements: 3.8, 12.7
      */
     override suspend fun adjustDailyProgress(delta: Int, date: LocalDate): Int {
-        if (delta == 0) {
-            return statsFor(date).daily
-        }
-
-        if (delta > 0) {
-            recordReadingEvent(delta, date)
-        } else {
-            // Remove events on `date` (newest first) until abs(delta) pages are removed.
-            val toRemove = kotlin.math.abs(delta)
-            var removed = 0
-            val allEvents = eventDao.getAllEvents().sortedByDescending { it.id }
-
-            for (event in allEvents) {
-                if (removed >= toRemove) break
-                val eventDate = LocalDate.parse(event.date)
-                if (eventDate == date) {
-                    removed += removeOrSplit(event, toRemove - removed)
-                }
-            }
-        }
-
+        if (delta == 0) return statsFor(date).daily
+        val current = statsFor(date)
+        val newD = current.daily + delta
+        val keepW = current.weekly
+        // Rebuild bin 1 → new_D
+        clearBin1(date)
+        if (newD > 0) recordReadingEvent(newD, date)
+        // Rebuild bin 2 → keep_W − new_D  (preserves W and M)
+        clearBin2(date)
+        val bin2 = maxOf(0, keepW - newD)
+        if (bin2 > 0) recordReadingEvent(bin2, weeklyAdjustmentDate(date))
         return statsFor(date).daily
     }
 
     /**
-     * Adjusts the weekly (band) progress by [delta] pages relative to [date].
+     * Sets weekly progress to (current + [delta]) in isolation.
      *
-     * Positive delta: adds an event on the first day of [date]'s week band.
-     * If that day IS [date] (the band started today), the event also counts toward
-     * the daily total — unavoidable when the band is a single day.
-     *
-     * Negative delta: removes events within the current week band newest-first,
-     * preferring non-today events to preserve the daily total.
+     * Rebuilds bin 2 (non-today band) to the new weekly-extra value, then
+     * rebuilds bin 3 (non-band month) to keep monthly unchanged.  Bin 1 is
+     * not touched, so daily is also unaffected.
      */
     override suspend fun adjustWeeklyProgress(delta: Int, date: LocalDate): ReadingStats {
         if (delta == 0) return statsFor(date)
-
-        if (delta > 0) {
-            recordReadingEvent(delta, bandStartDate(date))
-        } else {
-            removeEventsFromWeekBand(kotlin.math.abs(delta), date)
-        }
+        val current = statsFor(date)
+        val newW = current.weekly + delta
+        val keepD = current.daily
+        val keepM = current.monthly
+        // Rebuild bin 2 → new_W − keep_D  (D unchanged, M follows for now)
+        clearBin2(date)
+        val bin2 = maxOf(0, newW - keepD)
+        if (bin2 > 0) recordReadingEvent(bin2, weeklyAdjustmentDate(date))
+        // Rebuild bin 3 → keep_M − new_W  (restores M)
+        clearBin3(date)
+        val bin3 = maxOf(0, keepM - newW)
+        if (bin3 > 0) recordReadingEvent(bin3, monthlyAdjustmentDate(date))
         return statsFor(date)
     }
 
     /**
-     * Adjusts the monthly progress by [delta] pages relative to [date].
+     * Sets monthly progress to (current + [delta]) in isolation.
      *
-     * Positive delta: adds an event on the 1st of [date]'s month. For bands 2–5
-     * the 1st is outside the current week band, so only the monthly total changes.
-     * For band 1 (days 1–7) the 1st is inside the current band and also increments
-     * the weekly total — this is an inherent limitation of the event-based model for
-     * the first week of the month.
-     *
-     * Negative delta: removes events within the month newest-first, preferring
-     * non-week-band events to preserve the weekly total.
+     * Rebuilds bin 3 (non-band month) to the new monthly-extra value.  Bins 1
+     * and 2 are not touched, so daily and weekly are unaffected.
      */
     override suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate): ReadingStats {
         if (delta == 0) return statsFor(date)
-
-        if (delta > 0) {
-            recordReadingEvent(delta, date.withDayOfMonth(1))
-        } else {
-            removeEventsFromMonth(kotlin.math.abs(delta), date)
-        }
+        val current = statsFor(date)
+        val newM = current.monthly + delta
+        val keepW = current.weekly
+        // Rebuild bin 3 → new_M − keep_W
+        clearBin3(date)
+        val bin3 = maxOf(0, newM - keepW)
+        if (bin3 > 0) recordReadingEvent(bin3, monthlyAdjustmentDate(date))
         return statsFor(date)
     }
 
-    // ── Private helpers ───────────────────────────────────────────────────────
+    // ── Band date helpers ─────────────────────────────────────────────────────
 
     /**
      * Returns the first calendar date of the week band that contains [date].
@@ -209,75 +194,96 @@ class ReadingStatsRepositoryImpl(
     }
 
     /**
-     * Removes up to [toRemove] pages of events from the current week band of [date].
-     * Pass 1 targets non-today events (to preserve the daily total); pass 2 targets
-     * today's events only if the first pass fell short.
+     * Returns the last calendar date of the week band containing [date].
      */
-    private suspend fun removeEventsFromWeekBand(toRemove: Int, date: LocalDate) {
-        val refBand   = ReadingStatsRepository.weekBand(date.dayOfMonth)
-        val allEvents = eventDao.getAllEvents().sortedByDescending { it.id }
-        val deleted   = mutableSetOf<Long>()
-        var removed   = 0
-
-        fun inCurrentBand(d: LocalDate) =
-            d.year == date.year && d.month == date.month &&
-            ReadingStatsRepository.weekBand(d.dayOfMonth) == refBand
-
-        // Pass 1: non-today band events
-        for (event in allEvents) {
-            if (removed >= toRemove) break
-            val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
-            if (d == date) continue
-            if (!inCurrentBand(d)) continue
-            deleted += event.id
-            removed += removeOrSplit(event, toRemove - removed)
+    private fun bandEndDate(date: LocalDate): LocalDate {
+        val daysInMonth = date.month.length(date.isLeapYear)
+        val end = when {
+            date.dayOfMonth <= 7  -> 7
+            date.dayOfMonth <= 14 -> 14
+            date.dayOfMonth <= 21 -> 21
+            date.dayOfMonth <= 28 -> 28
+            else                   -> daysInMonth
         }
-        // Pass 2: today's events (UI validation should normally prevent reaching here)
-        if (removed < toRemove) {
-            for (event in allEvents) {
-                if (removed >= toRemove) break
-                if (event.id in deleted) continue
-                val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
-                if (d != date) continue
-                removed += removeOrSplit(event, toRemove - removed)
-            }
+        return date.withDayOfMonth(end)
+    }
+
+    /**
+     * Returns a date in [date]'s week band to place weekly-extra events on.
+     *
+     * Chosen to be a different day from [date] (today) so the event does NOT inflate
+     * the daily total. Prefers band start; falls back to band end; in the rare
+     * single-day-band edge case (e.g. Feb 29 in a leap year) returns band start and
+     * the daily side-effect is unavoidable.
+     */
+    private fun weeklyAdjustmentDate(date: LocalDate): LocalDate {
+        val start = bandStartDate(date)
+        val end   = bandEndDate(date)
+        return when {
+            start != date -> start
+            end   != date -> end
+            else          -> start  // single-day band; daily side-effect unavoidable
         }
     }
 
     /**
-     * Removes up to [toRemove] pages of events from the current calendar month of [date].
-     * Pass 1 targets events outside the current week band (to preserve the weekly total);
-     * pass 2 targets week-band events if still needed.
+     * Returns a date in [date]'s calendar month to place monthly-extra events on.
+     *
+     * Chosen to NOT be in the current week band so the event does NOT inflate the
+     * weekly total:
+     * - Current band 1 (days 1–7): use day 8 (band-2 start), outside band 1.
+     * - Current bands 2–5:         use day 1 (band-1 start), outside bands 2–5.
+     *
+     * The returned date is never [date] itself:
+     * - day 1 is always in band 1; if the current band ≠ 1, today is not day 1.
+     * - day 8 is always in band 2; if the current band = 1, today is not day 8.
      */
-    private suspend fun removeEventsFromMonth(toRemove: Int, date: LocalDate) {
-        val refBand   = ReadingStatsRepository.weekBand(date.dayOfMonth)
-        val allEvents = eventDao.getAllEvents().sortedByDescending { it.id }
-        val deleted   = mutableSetOf<Long>()
-        var removed   = 0
-
-        fun inCurrentMonth(d: LocalDate) = d.year == date.year && d.month == date.month
-        fun inCurrentBand(d: LocalDate)  = ReadingStatsRepository.weekBand(d.dayOfMonth) == refBand
-
-        // Pass 1: month events outside the current week band
-        for (event in allEvents) {
-            if (removed >= toRemove) break
-            val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
-            if (!inCurrentMonth(d)) continue
-            if (inCurrentBand(d)) continue          // skip week-band events
-            deleted += event.id
-            removed += removeOrSplit(event, toRemove - removed)
+    private fun monthlyAdjustmentDate(date: LocalDate): LocalDate {
+        val currentBand = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        return if (currentBand == 1) {
+            date.withDayOfMonth(8)   // band 2; outside band 1 and ≠ today
+        } else {
+            date.withDayOfMonth(1)   // band 1; outside bands 2–5 and ≠ today
         }
-        // Pass 2: week-band events (UI validation should normally prevent reaching here)
-        if (removed < toRemove) {
-            for (event in allEvents) {
-                if (removed >= toRemove) break
-                if (event.id in deleted) continue
-                val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
-                if (inCurrentMonth(d) && inCurrentBand(d)) {
-                    removed += removeOrSplit(event, toRemove - removed)
-                }
-            }
-        }
+    }
+
+    // ── Bin clear/add helpers ─────────────────────────────────────────────────
+    //
+    // The three non-overlapping bins that make up the totals:
+    //
+    //   Bin 1 — today         (date == today)                  → D + W + M
+    //   Bin 2 — band, non-today (same band, date ≠ today)      →     W + M
+    //   Bin 3 — month, non-band (same month, different band)   →         M
+    //
+    // The rebuild pattern:  clearBinN → recordReadingEvent(target, binNDate)
+    // This sets each bin to exactly the right value regardless of prior state.
+
+    /** Removes all local events on [date] (bin 1 — today). */
+    private suspend fun clearBin1(date: LocalDate) {
+        eventDao.getAllEvents()
+            .filter { runCatching { LocalDate.parse(it.date) }.getOrNull() == date }
+            .forEach { eventDao.deleteEvent(it.id) }
+    }
+
+    /** Removes all local events in [date]'s week band that are NOT on [date] (bin 2). */
+    private suspend fun clearBin2(date: LocalDate) {
+        val refBand = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        eventDao.getAllEvents().filter {
+            val d = runCatching { LocalDate.parse(it.date) }.getOrNull() ?: return@filter false
+            d != date &&
+            d.year == date.year && d.month == date.month &&
+            ReadingStatsRepository.weekBand(d.dayOfMonth) == refBand
+        }.forEach { eventDao.deleteEvent(it.id) }
+    }
+
+    /** Removes all local events in [date]'s calendar month that are NOT in [date]'s band (bin 3). */
+    private suspend fun clearBin3(date: LocalDate) {
+        val refBand = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        eventDao.getAllEvents().filter {
+            val d = runCatching { LocalDate.parse(it.date) }.getOrNull() ?: return@filter false
+            d.year == date.year && d.month == date.month &&
+            ReadingStatsRepository.weekBand(d.dayOfMonth) != refBand
+        }.forEach { eventDao.deleteEvent(it.id) }
     }
 
     /**
@@ -291,16 +297,6 @@ class ReadingStatsRepositoryImpl(
      *
      * Returns the number of pages actually removed (== min(pagesToRemove, event.pagesRead)).
      */
-    private suspend fun removeOrSplit(event: ReadingEventEntity, pagesToRemove: Int): Int {
-        val take = minOf(pagesToRemove, event.pagesRead)
-        eventDao.deleteEvent(event.id)
-        val remainder = event.pagesRead - take
-        if (remainder > 0) {
-            eventDao.insert(event.copy(id = 0, pagesRead = remainder))
-        }
-        return take
-    }
-
     /**
      * Caches one remote device's contribution. Keyed by device id; a newer upload from
      * the same device replaces its previous row. A contribution whose deviceId matches

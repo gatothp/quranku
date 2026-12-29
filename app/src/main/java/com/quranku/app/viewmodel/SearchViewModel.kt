@@ -2,6 +2,7 @@ package com.quranku.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.quranku.app.domain.repository.QuranIndexRepository
 import com.quranku.app.domain.repository.SettingsRepository
 import com.quranku.app.domain.repository.TranslationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,21 +45,27 @@ sealed interface VoiceSearchState {
 private const val QUERY_MAX_LENGTH = 200
 
 /**
- * A single search result row enriched with the Indonesian surat name for display.
+ * A single search result row enriched with the surat name for display.
  *
- * Wraps [SearchMatch] (surat, ayat, page, snippet) and adds [indonesianSuratName]
- * loaded from the translation corpus after the search completes (Requirement 6.2 —
- * "showing for each match the surat number, ayat number, referenced Page_Number,
- * and a snippet of the matching translation text" plus the Indonesian surat name
- * as the primary display label per the UI design spec).
+ * Wraps [SearchMatch] (surat, ayat, page, snippet) and adds [suratName] resolved from
+ * the Quran index after the search completes (Requirement 6.2 — "showing for each
+ * match the surat number, ayat number, referenced Page_Number, and a snippet of the
+ * matching translation text" plus the surat name as the primary display label per the
+ * UI design spec).
  */
 data class SearchResultItem(
     val surat: Int,
     val ayat: Int,
     val page: Int,
     val snippet: String,
-    /** The Indonesian Kemenag surat name (e.g. "Al-Baqarah"). Falls back to "Surat {n}" if unavailable. */
-    val indonesianSuratName: String,
+    /**
+     * The canonical transliterated surat name (e.g. "Al Baqarah"), matching
+     * quran.xlsx sheet "surat-ayat" column B — the same naming used by Go-to, the
+     * reader's top bar, and the Juz/Surat browser. Falls back to "Surat {n}" if
+     * unavailable. NOT the Indonesian-translated meaning name (a different, unrelated
+     * naming scheme used only by the translation-display feature).
+     */
+    val suratName: String,
 )
 
 /**
@@ -136,6 +143,7 @@ data class SearchUiState(
 class SearchViewModel(
     private val translationRepository: TranslationRepository,
     private val settingsRepository: SettingsRepository,
+    private val quranIndexRepository: QuranIndexRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -226,18 +234,18 @@ class SearchViewModel(
             // Run the pure search (Requirements 6.2, 6.3, 6.4)
             val result = translationRepository.search(currentQuery, corpus)
 
-            // Enrich each match with its Indonesian surat name for display.
-            // Surat names are resolved from the translation assets; fall back to "Surat {n}"
-            // when the name file is unavailable.
+            // Enrich each match with its canonical surat name for display (same naming
+            // as Go-to / reader top bar / Juz browser — see SearchResultItem.suratName).
+            quranIndexRepository.load()
             val enriched = result.matches.map { match ->
-                val suratName = translationRepository.indonesianSuratName(match.surat)
+                val suratName = quranIndexRepository.arabicSuratName(match.surat)
                     .getOrElse { "Surat ${match.surat}" }
                 SearchResultItem(
                     surat = match.surat,
                     ayat = match.ayat,
                     page = match.page,
                     snippet = match.snippet,
-                    indonesianSuratName = suratName,
+                    suratName = suratName,
                 )
             }
 

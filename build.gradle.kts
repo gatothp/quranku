@@ -129,23 +129,53 @@ abstract class GenerateQuranIndexTask : DefaultTask() {
                 return false
             }
 
+            // ── "surat-ayat" sheet — canonical surat names ───────────────────
+            // Column layout: A=Surah Number, B=Name Surah, C=Number of Ayat.
+            // This is the single source of truth for the surat name shown to users
+            // (Go-to, reader top bar, Juz/Surat browser). The "Quran Pages" sheet below
+            // uses a different transliteration spelling for the same surats (e.g.
+            // "Al-Faatiha" vs "Al Fatihah" here) — its own name column is only used to
+            // detect ayat-range/page boundaries, never for display.
+            val suratAyatSheet   = getSheet("surat-ayat")
+            val suratAyatStart   = if (isHeaderRow(suratAyatSheet)) 1 else 0
+            val suratAyatLastRow = lastRowNum(suratAyatSheet)
+            val canonicalNameByNumber = mutableMapOf<Int, String>()
+
+            for (rowIdx in suratAyatStart..suratAyatLastRow) {
+                val row = getRow(suratAyatSheet, rowIdx) ?: continue
+                val number = cellToInt(getCell(row, 0)) ?: continue       // col A = Surah Number
+                val nameCell = getCell(row, 1) ?: continue                // col B = Name Surah
+                if (getCellType(nameCell) != stringCellType) continue
+                val name = getStringValue(nameCell).trim()
+                if (name.isNotEmpty()) canonicalNameByNumber[number] = name
+            }
+            require(canonicalNameByNumber.size == 114) {
+                "Expected 114 surat names in 'surat-ayat' sheet, got ${canonicalNameByNumber.size}"
+            }
+
             // ── "Quran Pages" sheet ──────────────────────────────────────────
             // Column layout: A=No Surat, B=Nama Surat, C=Ayat Mulai, D=Ayat Akhir, E=Halaman
             val quranSheet   = getSheet("Quran Pages")
             val quranStart   = if (isHeaderRow(quranSheet)) 1 else 0
             val quranLastRow = lastRowNum(quranSheet)
+            val internalNameToNumber = linkedMapOf<String, Int>() // first-appearance order
 
             for (rowIdx in quranStart..quranLastRow) {
                 val row = getRow(quranSheet, rowIdx) ?: continue
 
                 val suratNameCell = getCell(row, 1) ?: continue  // col B = Nama Surat
                 if (getCellType(suratNameCell) != stringCellType) continue
-                val suratName = getStringValue(suratNameCell).trim()
-                if (suratName.isEmpty()) continue
+                val internalName = getStringValue(suratNameCell).trim()
+                if (internalName.isEmpty()) continue
 
                 val startAyat = cellToInt(getCell(row, 2)) ?: continue  // col C = Ayat Mulai
                 val endAyat   = cellToInt(getCell(row, 3)) ?: continue  // col D = Ayat Akhir
                 val page      = cellToInt(getCell(row, 4)) ?: continue  // col E = Halaman
+
+                val suratNumber = internalNameToNumber.getOrPut(internalName) { internalNameToNumber.size + 1 }
+                val suratName = canonicalNameByNumber[suratNumber]
+                    ?: error("No canonical name in 'surat-ayat' sheet for surat #$suratNumber " +
+                        "(Quran Pages sheet calls it '$internalName')")
 
                 suratOrder.add(suratName)
                 suratRows.add(SuratRow(suratName, startAyat, endAyat, page))

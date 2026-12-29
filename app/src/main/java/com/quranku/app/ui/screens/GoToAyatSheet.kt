@@ -88,7 +88,7 @@ fun GoToAyatSheet(
     var pageInput  by rememberSaveable { mutableStateOf("") }
     var suratInput by rememberSaveable { mutableStateOf("") }
     var ayatInput  by rememberSaveable { mutableStateOf("") }
-    var suratDisplayText by rememberSaveable { mutableStateOf("") }  // Display: "1: Al-Faatiha"
+    var suratDisplayText by rememberSaveable { mutableStateOf("") }  // Display: "1: Al Fatihah"
     var errorMsg   by rememberSaveable { mutableStateOf<String?>(null) }
     var showSuratSuggestions by rememberSaveable { mutableStateOf(false) }
 

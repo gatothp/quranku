@@ -542,7 +542,7 @@ private fun SearchResultsList(
 /**
  * A single search result row (Requirement 6.2).
  *
- * Primary text   : "{IndonesianSuratName} · {surat}:{ayat}"  (e.g. "Al-Baqarah · 2:255")
+ * Primary text   : "{SuratName} {ayat}"  (e.g. "Al Baqarah 57")
  * Trailing text  : "Page {n}"
  * Supporting text: one-line snippet with each matched word **emphasised in bold**
  *
@@ -560,9 +560,9 @@ private fun SearchResultRow(
 ) {
     ListItem(
         headlineContent = {
-            // Primary: "{IndonesianSuratName} · {surat}:{ayat}"
+            // Primary: "{SuratName} {ayat}"
             Text(
-                text     = "${match.indonesianSuratName} \u00B7 ${match.surat}:${match.ayat}",
+                text     = "${match.suratName} ${match.ayat}",
                 style    = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -586,7 +586,7 @@ private fun SearchResultRow(
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription =
-                    "${match.indonesianSuratName}, ayat ${match.surat}:${match.ayat}, page ${match.page}"
+                    "${match.suratName} ${match.ayat}, page ${match.page}"
             },
     )
 }
