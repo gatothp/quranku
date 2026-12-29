@@ -2,8 +2,6 @@ package com.quranku.app.data
 
 import com.quranku.app.data.room.ReadingEventDao
 import com.quranku.app.data.room.ReadingEventEntity
-import com.quranku.app.data.room.SyncedStatsDao
-import com.quranku.app.data.room.SyncedStatsEntity
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
 import com.quranku.app.domain.repository.ReadingStatsRepository
@@ -320,40 +318,13 @@ class ReadingStatsRepositoryTest {
         }
     }
 
-    /** In-memory fake DAO for the `synced_stats` table — no remote devices by default. */
-    private class FakeSyncedStatsDao : SyncedStatsDao {
-        private val byDevice = mutableMapOf<String, SyncedStatsEntity>()
-
-        override suspend fun upsert(stats: SyncedStatsEntity) {
-            byDevice[stats.deviceId] = stats
-        }
-
-        override suspend fun getAll(): List<SyncedStatsEntity> = byDevice.values.toList()
-
-        override suspend fun getForDevice(deviceId: String): SyncedStatsEntity? = byDevice[deviceId]
-
-        override suspend fun deleteForDevice(deviceId: String) {
-            byDevice.remove(deviceId)
-        }
-
-        override suspend fun deleteAll() {
-            byDevice.clear()
-        }
-    }
-
     private lateinit var fakeDao: FakeReadingEventDao
-    private lateinit var fakeSyncedStatsDao: FakeSyncedStatsDao
     private lateinit var repository: ReadingStatsRepositoryImpl
 
     @BeforeEach
     fun setUpRepo() {
         fakeDao = FakeReadingEventDao()
-        fakeSyncedStatsDao = FakeSyncedStatsDao()
-        repository = ReadingStatsRepositoryImpl(
-            eventDao = fakeDao,
-            syncedStatsDao = fakeSyncedStatsDao,
-            deviceIdProvider = { "test-device" }
-        )
+        repository = ReadingStatsRepositoryImpl(eventDao = fakeDao)
     }
 
     @Test

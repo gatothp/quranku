@@ -155,7 +155,6 @@ class SearchViewModelTest {
             if (surat in 1..114) Result.success("Surat $surat")
             else Result.failure(IllegalArgumentException("surat $surat out of range"))
     }
-
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /** Builds an [AyatEntry] with page = surat * 10 + ayat for easy tracing. */

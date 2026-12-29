@@ -122,9 +122,7 @@ class QurankulApplication : Application() {
      */
     val readingStatsRepository: ReadingStatsRepository by lazy {
         ReadingStatsRepositoryImpl(
-            eventDao = database.readingEventDao(),
-            syncedStatsDao = database.syncedStatsDao(),
-            deviceIdProvider = { settingsRepository.getOrCreateDeviceId() }
+            eventDao = database.readingEventDao()
         )
     }
 

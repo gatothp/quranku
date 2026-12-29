@@ -2,9 +2,10 @@ package com.quranku.app.domain.repository
 
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.FavoriteEntry
+import com.quranku.app.domain.model.SharedReadingStats
 import com.quranku.app.domain.model.SyncStatus
-import com.quranku.app.domain.model.SyncedReadingStats
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 /**
  * Coordinates upload and real-time listener-based download of bookmarks and favorites
@@ -50,14 +51,10 @@ interface SyncRepository {
     suspend fun uploadLastPage(uid: String, page: Int)
 
     /**
-     * Uploads THIS device's own reading-stats contribution for [uid] to Firestore.
-     * Written under the device's own id (`reading_stats/{deviceId}`) so multiple
-     * devices never overwrite each other. Called after a new reading event is
-     * recorded (Tilawah bookmark moves forward) or when the displayed stats change.
-     *
-     * @param stats This device's per-device contribution (carries its deviceId)
+     * Uploads the current reading-stats snapshot for [uid] to Firestore as a single
+     * shared document (last-write-wins). Call after any change to the displayed stats.
      */
-    suspend fun uploadReadingStats(uid: String, stats: SyncedReadingStats)
+    suspend fun uploadReadingStats(uid: String, daily: Int, weekly: Int, monthly: Int, referenceDate: LocalDate)
 
     /**
      * Starts Firestore snapshot listeners for [uid].
@@ -67,7 +64,7 @@ interface SyncRepository {
         onBookmarks:     suspend (List<BookmarkEntry>) -> Unit,
         onFavorites:     suspend (List<FavoriteEntry>) -> Unit,
         onLastPage:      suspend (page: Int, updatedAt: Long) -> Unit,
-        onReadingStats:  suspend (List<SyncedReadingStats>) -> Unit,
+        onReadingStats:  suspend (SharedReadingStats?) -> Unit,
     )
 
     /** Stops all active Firestore listeners. Call on sign-out. */
@@ -88,13 +85,10 @@ interface SyncRepository {
     suspend fun fetchRemoteFavorites(uid: String): List<FavoriteEntry>
 
     /**
-     * Performs a one-time pull (fetch) of every device's reading-stats contribution
-     * from Firestore for [uid]. Used for initial sync when app resumes or user signs in.
-     * Does not start listeners — call [startListening] separately.
-     *
-     * @return one [SyncedReadingStats] per contributing device (empty if none exist)
+     * Performs a one-time pull of the shared reading-stats document from Firestore.
+     * Returns [SharedReadingStats] or null if no document exists yet.
      */
-    suspend fun fetchRemoteReadingStats(uid: String): List<SyncedReadingStats>
+    suspend fun fetchRemoteReadingStats(uid: String): SharedReadingStats?
 
     /**
      * Performs a one-time pull (fetch) of remote last-read page from Firestore for [uid].

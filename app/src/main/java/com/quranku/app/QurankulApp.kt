@@ -176,9 +176,10 @@ fun QurankulApp() {
     val setupVm: SetupViewModel = viewModel(factory = factory)
     val setupUiState by setupVm.uiState.collectAsState()
 
-    // Connect TodayProgressViewModel to StatisticsViewModel so stats refresh when progress changes
+    // Connect TodayProgressViewModel to StatisticsViewModel and SyncViewModel
     LaunchedEffect(Unit) {
         todayProgressVm.setStatisticsViewModel(statisticsVm)
+        todayProgressVm.setSyncViewModel(syncVm)
     }    // Apply orientation lock
     val activity = context as? android.app.Activity
     LaunchedEffect(lockOrientation, landscapeOrientation) {

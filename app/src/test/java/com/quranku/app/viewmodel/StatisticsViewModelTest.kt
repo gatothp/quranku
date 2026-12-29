@@ -91,11 +91,7 @@ class StatisticsViewModelTest {
         override suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate): ReadingStats =
             statsToReturn
 
-        override suspend fun applyRemoteDeviceStats(
-            remote: com.quranku.app.domain.model.SyncedReadingStats
-        ) {
-            // Not exercised in these tests; no-op
-        }
+        override suspend fun setStatsFromSync(daily: Int, weekly: Int, monthly: Int, referenceDate: LocalDate) {}
     }
 
     /** Minimal fake [SettingsRepository] — only [targetPagesPerDay] is read by [StatisticsViewModel]. */

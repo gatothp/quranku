@@ -2,7 +2,6 @@ package com.quranku.app.domain.repository
 
 import com.quranku.app.domain.model.ReadingEvent
 import com.quranku.app.domain.model.ReadingStats
-import com.quranku.app.domain.model.SyncedReadingStats
 import java.time.LocalDate
 
 /**
@@ -108,12 +107,14 @@ interface ReadingStatsRepository {
     suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate = LocalDate.now()): ReadingStats
 
     /**
-     * Caches one remote device's contribution ([remote]) so it can be summed into
-     * [statsFor]. Keyed by [SyncedReadingStats.deviceId]; a newer upload from the same
-     * device replaces its previous row. A contribution whose deviceId matches this
-     * device is ignored (we represent ourselves via local events).
+     * Sets local reading events so that [statsFor] returns exactly the provided
+     * values for [referenceDate]'s periods. Used when pulling authoritative stats
+     * from Firestore (last-write-wins sync model).
+     *
+     * Clears all local events for the day / week band / month of [referenceDate]
+     * and reconstructs the three bins to match daily/weekly/monthly exactly.
      */
-    suspend fun applyRemoteDeviceStats(remote: SyncedReadingStats)
+    suspend fun setStatsFromSync(daily: Int, weekly: Int, monthly: Int, referenceDate: LocalDate)
 
     companion object {
 

@@ -41,6 +41,7 @@ class TodayProgressViewModel(
     val uiState: StateFlow<TodayProgressUiState> = _uiState.asStateFlow()
 
     private var statsViewModelRef: StatisticsViewModel? = statisticsViewModel
+    private var syncViewModelRef: SyncViewModel? = null
 
     private var dailyJob: Job? = null
     private var weeklyJob: Job? = null
@@ -56,6 +57,10 @@ class TodayProgressViewModel(
 
     fun setStatisticsViewModel(statsVm: StatisticsViewModel) {
         statsViewModelRef = statsVm
+    }
+
+    fun setSyncViewModel(syncVm: SyncViewModel) {
+        syncViewModelRef = syncVm
     }
 
     private fun loadCurrentProgress(date: LocalDate = LocalDate.now()) {
@@ -94,6 +99,7 @@ class TodayProgressViewModel(
                         it.copy(currentDailyProgress = newStats.daily, error = null, isLoading = false)
                     }
                     statsViewModelRef?.refreshStats()
+                    syncViewModelRef?.triggerReadingStatsSync()
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(error = e.message ?: "Failed to adjust progress", isLoading = false)
@@ -117,6 +123,7 @@ class TodayProgressViewModel(
                     }
                     _uiState.update { it.copy(isLoading = false, error = null) }
                     statsViewModelRef?.refreshStats()
+                    syncViewModelRef?.triggerReadingStatsSync()
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(error = e.message ?: "Failed to adjust weekly progress", isLoading = false)
@@ -140,6 +147,7 @@ class TodayProgressViewModel(
                     }
                     _uiState.update { it.copy(isLoading = false, error = null) }
                     statsViewModelRef?.refreshStats()
+                    syncViewModelRef?.triggerReadingStatsSync()
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(error = e.message ?: "Failed to adjust monthly progress", isLoading = false)

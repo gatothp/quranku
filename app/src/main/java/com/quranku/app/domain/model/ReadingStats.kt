@@ -25,23 +25,16 @@ data class ReadingStats(
 )
 
 /**
- * One device's contribution to reading statistics, for cloud sync.
+ * Shared reading-stats snapshot stored as a single Firestore document per user.
  *
- * Each device syncs its own aggregate under its own [deviceId] (a grow-only,
- * per-device counter). The displayed total is the sum across all devices' latest
- * contributions, filtered by period. Because every device only ever writes its own
- * document, concurrent offline reading on multiple devices merges correctly instead
- * of one device overwriting another's total.
- *
- * [referenceDate] is the day these per-period totals were computed for, used to
- * decide whether a device's daily/weekly/monthly still counts toward the reader's
- * current period.
+ * The sync model is "last-write-wins": whichever device pushed most recently is
+ * authoritative. When a device pulls, it sets its local events to exactly match
+ * these values via [ReadingStatsRepository.setStatsFromSync].
  */
-data class SyncedReadingStats(
+data class SharedReadingStats(
     val daily: Int,
     val weekly: Int,
     val monthly: Int,
-    val referenceDate: LocalDate,  // The date these stats were calculated for
-    val updatedAt: Long,           // Server timestamp for conflict resolution
-    val deviceId: String           // Identifies the contributing device
+    val referenceDate: LocalDate,
+    val updatedAt: Long,
 )

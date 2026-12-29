@@ -6,8 +6,8 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.quranku.app.domain.model.BookmarkEntry
 import com.quranku.app.domain.model.BookmarkType
 import com.quranku.app.domain.model.FavoriteEntry
+import com.quranku.app.domain.model.SharedReadingStats
 import com.quranku.app.domain.model.SyncStatus
-import com.quranku.app.domain.model.SyncedReadingStats
 import com.quranku.app.domain.repository.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.time.LocalDate
 
 private const val TAG = "FirestoreSync"
 
@@ -96,23 +97,18 @@ class FirestoreSyncRepositoryImpl(
         }
     }
 
-    override suspend fun uploadReadingStats(uid: String, stats: SyncedReadingStats) {
+    override suspend fun uploadReadingStats(uid: String, daily: Int, weekly: Int, monthly: Int, referenceDate: LocalDate) {
         _syncStatus.value = SyncStatus.SYNCING
-        Log.d(TAG, "uploadReadingStats: START device=${stats.deviceId} for ${stats.referenceDate}: daily=${stats.daily}, weekly=${stats.weekly}, monthly=${stats.monthly}")
         try {
-            // One document per device (keyed by deviceId) so devices never overwrite
-            // each other. The reader's total is summed across all device documents.
             db.collection("users").document(uid)
-                .collection("reading_stats").document(stats.deviceId)
+                .collection("reading_stats").document("current")
                 .set(mapOf(
-                    "daily"         to stats.daily,
-                    "weekly"        to stats.weekly,
-                    "monthly"       to stats.monthly,
-                    "referenceDate" to stats.referenceDate.toString(),
-                    "updatedAt"     to stats.updatedAt,
-                    "deviceId"      to stats.deviceId,
+                    "daily"         to daily,
+                    "weekly"        to weekly,
+                    "monthly"       to monthly,
+                    "referenceDate" to referenceDate.toString(),
+                    "updatedAt"     to System.currentTimeMillis(),
                 )).await()
-            Log.d(TAG, "uploadReadingStats: SUCCESS - device stats uploaded to Firestore")
             _syncStatus.value = SyncStatus.SYNCED
         } catch (e: Exception) {
             Log.e(TAG, "uploadReadingStats: FAILED — ${e.message}", e)
@@ -120,35 +116,20 @@ class FirestoreSyncRepositoryImpl(
         }
     }
 
-    /**
-     * The pre-per-device schema stored a single shared aggregate here. New builds
-     * ignore it (both in the listener and the one-time fetch) so it can't be
-     * double-counted; totals are rebuilt from per-device documents.
-     */
-    private val LEGACY_STATS_DOC_ID = "current"
-
-    /**
-     * Parses a `reading_stats` document into a per-device contribution, or null if it's
-     * the legacy shared doc / missing a deviceId / malformed.
-     */
-    private fun com.google.firebase.firestore.DocumentSnapshot.toSyncedReadingStats(): SyncedReadingStats? {
-        if (id == LEGACY_STATS_DOC_ID) return null
-        val deviceId = getString("deviceId")
-        if (deviceId.isNullOrBlank()) return null
+    private fun parseSharedReadingStats(doc: com.google.firebase.firestore.DocumentSnapshot): SharedReadingStats? {
         return try {
             val referenceDate = java.time.LocalDate.parse(
-                getString("referenceDate") ?: return null
+                doc.getString("referenceDate") ?: return null
             )
-            SyncedReadingStats(
-                daily = getLong("daily")?.toInt() ?: 0,
-                weekly = getLong("weekly")?.toInt() ?: 0,
-                monthly = getLong("monthly")?.toInt() ?: 0,
+            SharedReadingStats(
+                daily         = doc.getLong("daily")?.toInt() ?: 0,
+                weekly        = doc.getLong("weekly")?.toInt() ?: 0,
+                monthly       = doc.getLong("monthly")?.toInt() ?: 0,
                 referenceDate = referenceDate,
-                updatedAt = getLong("updatedAt") ?: 0L,
-                deviceId = deviceId,
+                updatedAt     = doc.getLong("updatedAt") ?: 0L,
             )
         } catch (e: Exception) {
-            Log.e(TAG, "  failed to parse reading stats doc ${id}: ${e.message}")
+            Log.e(TAG, "parseSharedReadingStats failed: ${e.message}")
             null
         }
     }
@@ -171,7 +152,7 @@ class FirestoreSyncRepositoryImpl(
         onBookmarks:     suspend (List<BookmarkEntry>) -> Unit,
         onFavorites:     suspend (List<FavoriteEntry>) -> Unit,
         onLastPage:      suspend (page: Int, updatedAt: Long) -> Unit,
-        onReadingStats:  suspend (List<SyncedReadingStats>) -> Unit,
+        onReadingStats:  suspend (SharedReadingStats?) -> Unit,
     ) {
         stopListening()
         _syncStatus.value = SyncStatus.SYNCING
@@ -233,20 +214,18 @@ class FirestoreSyncRepositoryImpl(
                 }
             }
 
-        // Reading stats listener — whole collection, one doc per device
+        // Reading stats listener — single shared document
         val readingStatsListener = db.collection("users").document(uid)
-            .collection("reading_stats")
+            .collection("reading_stats").document("current")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(TAG, "reading_stats listener error: ${error.message}", error)
                     _syncStatus.value = SyncStatus.ERROR
                     return@addSnapshotListener
                 }
-                val docs = snapshot?.documents ?: return@addSnapshotListener
-                val statsList = docs.mapNotNull { it.toSyncedReadingStats() }
-                Log.d(TAG, "reading_stats listener fired: ${docs.size} docs, ${statsList.size} device contributions")
+                val stats = snapshot?.let { parseSharedReadingStats(it) }
                 appScope.launch(Dispatchers.IO) {
-                    onReadingStats(statsList)
+                    onReadingStats(stats)
                     _syncStatus.value = SyncStatus.SYNCED
                 }
             }
@@ -289,36 +268,24 @@ class FirestoreSyncRepositoryImpl(
         }
     }
 
-    override suspend fun fetchRemoteReadingStats(uid: String): List<SyncedReadingStats> {
-        val col = db.collection("users").document(uid).collection("reading_stats")
-        // Prefer fresh server data, but fall back to the local cache if the server
-        // round-trip fails (transient connectivity). Returning nothing on a failed
-        // SERVER fetch would leave the device stuck on a stale value; the cache holds
-        // whatever the live snapshot listener last delivered, which is far better.
-        val snapshot = try {
-            val s = col.get(com.google.firebase.firestore.Source.SERVER).await()
-            consecutiveServerFailures = 0  // healthy connection
-            s
+    override suspend fun fetchRemoteReadingStats(uid: String): SharedReadingStats? {
+        val doc = db.collection("users").document(uid)
+            .collection("reading_stats").document("current")
+        return try {
+            val snapshot = try {
+                val s = doc.get(com.google.firebase.firestore.Source.SERVER).await()
+                consecutiveServerFailures = 0
+                s
+            } catch (e: Exception) {
+                consecutiveServerFailures++
+                if (consecutiveServerFailures >= 2) recoverStuckConnection()
+                doc.get().await()
+            }
+            parseSharedReadingStats(snapshot)
         } catch (e: Exception) {
-            consecutiveServerFailures++
-            Log.w(TAG, "fetchRemoteReadingStats: server fetch failed #$consecutiveServerFailures (${e.message}); falling back to cache")
-            // The Firestore gRPC stream can wedge (all server ops fail while plain
-            // connectivity is fine, and it doesn't self-recover). After repeated
-            // failures, force a network toggle to rebuild the connection and flush
-            // any queued writes. The next poll then succeeds.
-            if (consecutiveServerFailures >= 2) {
-                recoverStuckConnection()
-            }
-            try {
-                col.get().await()
-            } catch (e2: Exception) {
-                Log.e(TAG, "fetchRemoteReadingStats: cache fallback also failed: ${e2.message}", e2)
-                return emptyList()
-            }
+            Log.e(TAG, "fetchRemoteReadingStats failed: ${e.message}", e)
+            null
         }
-        val statsList = snapshot.documents.mapNotNull { it.toSyncedReadingStats() }
-        Log.d(TAG, "fetchRemoteReadingStats: got ${statsList.size} device contributions")
-        return statsList
     }
 
     /** Consecutive failed server fetches — used to detect a wedged connection. */
