@@ -120,59 +120,82 @@ class ReadingStatsRepositoryImpl(
      */
     override suspend fun adjustDailyProgress(delta: Int, date: LocalDate): Int {
         if (delta == 0) return statsFor(date).daily
-        val current = statsFor(date)
-        val newD = current.daily + delta
-        val keepW = current.weekly
-        // Rebuild bin 1 → new_D
+        // Clear remote cached stats whose referenceDate matches today, so the
+        // rebuild operates on a clean combined total without remote interference.
+        clearRemoteForPeriod(date, clearDaily = true, clearWeekly = false, clearMonthly = false)
+        val own   = ownStatsFor(date)
+        val newD  = own.daily + delta
+        val keepW = own.weekly
         clearBin1(date)
         if (newD > 0) recordReadingEvent(newD, date)
-        // Rebuild bin 2 → keep_W − new_D  (preserves W and M)
         clearBin2(date)
         val bin2 = maxOf(0, keepW - newD)
         if (bin2 > 0) recordReadingEvent(bin2, weeklyAdjustmentDate(date))
         return statsFor(date).daily
     }
 
-    /**
-     * Sets weekly progress to (current + [delta]) in isolation.
-     *
-     * Rebuilds bin 2 (non-today band) to the new weekly-extra value, then
-     * rebuilds bin 3 (non-band month) to keep monthly unchanged.  Bin 1 is
-     * not touched, so daily is also unaffected.
-     */
     override suspend fun adjustWeeklyProgress(delta: Int, date: LocalDate): ReadingStats {
         if (delta == 0) return statsFor(date)
-        val current = statsFor(date)
-        val newW = current.weekly + delta
-        val keepD = current.daily
-        val keepM = current.monthly
-        // Rebuild bin 2 → new_W − keep_D  (D unchanged, M follows for now)
+        // Clear remote cached stats for this band so the rebuild is unaffected.
+        clearRemoteForPeriod(date, clearDaily = false, clearWeekly = true, clearMonthly = false)
+        val own   = ownStatsFor(date)
+        val newW  = own.weekly + delta
+        val keepD = own.daily
+        val keepM = own.monthly
         clearBin2(date)
         val bin2 = maxOf(0, newW - keepD)
         if (bin2 > 0) recordReadingEvent(bin2, weeklyAdjustmentDate(date))
-        // Rebuild bin 3 → keep_M − new_W  (restores M)
         clearBin3(date)
         val bin3 = maxOf(0, keepM - newW)
         if (bin3 > 0) recordReadingEvent(bin3, monthlyAdjustmentDate(date))
         return statsFor(date)
     }
 
-    /**
-     * Sets monthly progress to (current + [delta]) in isolation.
-     *
-     * Rebuilds bin 3 (non-band month) to the new monthly-extra value.  Bins 1
-     * and 2 are not touched, so daily and weekly are unaffected.
-     */
     override suspend fun adjustMonthlyProgress(delta: Int, date: LocalDate): ReadingStats {
         if (delta == 0) return statsFor(date)
-        val current = statsFor(date)
-        val newM = current.monthly + delta
-        val keepW = current.weekly
-        // Rebuild bin 3 → new_M − keep_W
+        // Clear remote cached stats for this month so the rebuild is unaffected.
+        clearRemoteForPeriod(date, clearDaily = false, clearWeekly = false, clearMonthly = true)
+        val own   = ownStatsFor(date)
+        val newM  = own.monthly + delta
+        val keepW = own.weekly
         clearBin3(date)
         val bin3 = maxOf(0, newM - keepW)
         if (bin3 > 0) recordReadingEvent(bin3, monthlyAdjustmentDate(date))
         return statsFor(date)
+    }
+
+    /**
+     * Removes cached remote-device stats entries that fall within the period being
+     * adjusted.  This ensures the rebuild sets the COMBINED total (not just the local
+     * contribution) to exactly the user's target.
+     *
+     * Remote devices will re-upload their data on the next sync, restoring their
+     * contribution.  Between the adjustment and the next sync the displayed stats
+     * will reflect only the user's explicitly-set value.
+     */
+    private suspend fun clearRemoteForPeriod(
+        date: LocalDate,
+        clearDaily: Boolean,
+        clearWeekly: Boolean,
+        clearMonthly: Boolean,
+    ) {
+        val refBand = ReadingStatsRepository.weekBand(date.dayOfMonth)
+        for (remote in syncedStatsDao.getAll()) {
+            val refDate = runCatching {
+                LocalDate.parse(remote.referenceDate)
+            }.getOrNull() ?: continue
+
+            val sameDate  = refDate == date
+            val sameBand  = refDate.year == date.year && refDate.month == date.month &&
+                            ReadingStatsRepository.weekBand(refDate.dayOfMonth) == refBand
+            val sameMonth = refDate.year == date.year && refDate.month == date.month
+
+            val shouldClear = (clearDaily && sameDate) ||
+                              (clearWeekly && sameBand) ||
+                              (clearMonthly && sameMonth)
+
+            if (shouldClear) syncedStatsDao.deleteForDevice(remote.deviceId)
+        }
     }
 
     // ── Band date helpers ─────────────────────────────────────────────────────

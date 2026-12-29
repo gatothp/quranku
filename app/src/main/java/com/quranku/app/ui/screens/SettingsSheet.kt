@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -312,22 +310,20 @@ fun SettingsSheet(
             val monthlyBelowWeekly = weeklyVal != null && monthlyVal != null && monthlyVal < weeklyVal
 
             // Today's progress
-            // Callback fires on Done (not on every keystroke) to avoid corrupting
-            // weekly/monthly during intermediate keystrokes while typing a value.
+            // The ViewModel debounces these callbacks so only the final typed value
+            // triggers the data-layer adjustment (prevents intermediate keystrokes
+            // from corrupting the other periods' totals).
             OutlinedTextField(
                 value = todayProgressText,
-                onValueChange = { todayProgressText = it },
-                label = { Text(stringResource(R.string.settings_today_progress)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction    = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = {
-                    todayProgressText.toIntOrNull()?.let { n ->
+                onValueChange = { v ->
+                    todayProgressText = v
+                    v.toIntOrNull()?.let { n ->
                         if (n >= 0) onCurrentDailyProgressChanged(n)
                     }
-                }),
+                },
+                label = { Text(stringResource(R.string.settings_today_progress)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
@@ -336,22 +332,19 @@ fun SettingsSheet(
             // Weekly progress
             OutlinedTextField(
                 value = weeklyProgressText,
-                onValueChange = { weeklyProgressText = it },
+                onValueChange = { v ->
+                    weeklyProgressText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n >= 0) onWeeklyProgressChanged(n)
+                    }
+                },
                 label = { Text(stringResource(R.string.settings_weekly_progress)) },
                 isError = weeklyBelowDaily,
                 supportingText = if (weeklyBelowDaily && todayVal != null) {
                     { Text(stringResource(R.string.settings_progress_error_min, todayVal)) }
                 } else null,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction    = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = {
-                    weeklyProgressText.toIntOrNull()?.let { n ->
-                        if (n >= 0) onWeeklyProgressChanged(n)
-                    }
-                }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
@@ -360,22 +353,19 @@ fun SettingsSheet(
             // Monthly progress
             OutlinedTextField(
                 value = monthlyProgressText,
-                onValueChange = { monthlyProgressText = it },
+                onValueChange = { v ->
+                    monthlyProgressText = v
+                    v.toIntOrNull()?.let { n ->
+                        if (n >= 0) onMonthlyProgressChanged(n)
+                    }
+                },
                 label = { Text(stringResource(R.string.settings_monthly_progress)) },
                 isError = monthlyBelowWeekly,
                 supportingText = if (monthlyBelowWeekly && weeklyVal != null) {
                     { Text(stringResource(R.string.settings_progress_error_min, weeklyVal)) }
                 } else null,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction    = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = {
-                    monthlyProgressText.toIntOrNull()?.let { n ->
-                        if (n >= 0) onMonthlyProgressChanged(n)
-                    }
-                }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
